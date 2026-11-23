@@ -208,7 +208,27 @@
       </div>
     </div>
   </header>
-
+<!-- THANH CHỌN NHANH NODE ĐIỀU KHIỂN LED -->
+  <div class="card" style="margin-bottom: 16px;">
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+      <h2 style="margin-bottom:0;">Điều khiển nhanh LED theo Node</h2>
+      <div class="btn-row" style="gap:6px;">
+        <button type="button" id="quick-tab-node1" class="btn-primary btn-sm" onclick="selectQuickNode('node1')">Node 1</button>
+        <button type="button" id="quick-tab-node2" class="btn-ghost btn-sm" onclick="selectQuickNode('node2')">Node 2</button>
+        <button type="button" id="quick-tab-esp32dev" class="btn-ghost btn-sm" onclick="selectQuickNode('esp32dev')">ESP32 Dev</button>
+      </div>
+    </div>
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+      <div>
+        <div id="quick-node-label" style="font-weight:700;">ESP32-C Node 1</div>
+        <div id="quick-node-topic" style="font-size:0.8rem; color:var(--muted);">Topic: esp32c/node1/control | Trạng thái: <strong id="quick-node-state">TẮT</strong></div>
+      </div>
+      <div class="btn-row">
+        <button type="button" class="btn-primary btn-sm" onclick="sendLedCmd(currentQuickNode, 1)">BẬT LED</button>
+        <button type="button" class="btn-ghost btn-sm" onclick="sendLedCmd(currentQuickNode, 0)">TẮT LED</button>
+      </div>
+    </div>
+  </div>
   <section class="nodes-grid">
     <!-- NODE 1 (ESP32-C) -->
     <div class="node-card">
@@ -597,6 +617,43 @@
       </div>`;
     }).join('');
   }
+
+  const quickNodeMeta = {
+    node1: { prefix: 'n1', name: 'ESP32-C Node 1' },
+    node2: { prefix: 'n2', name: 'ESP32-C Node 2' },
+    esp32dev: { prefix: 'dev', name: 'ESP32 Dev' }
+  };
+  let currentQuickNode = 'node1';
+
+  function syncQuickNodeBar() {
+    const meta = quickNodeMeta[currentQuickNode];
+    ['node1', 'node2', 'esp32dev'].forEach((key) => {
+      const btn = document.getElementById('quick-tab-' + key);
+      if (btn) btn.className = (key === currentQuickNode) ? 'btn-primary btn-sm' : 'btn-ghost btn-sm';
+    });
+
+    const isOn = document.getElementById(meta.prefix + '-toggle')?.checked || false;
+    document.getElementById('quick-node-label').textContent = meta.name;
+    document.getElementById('quick-node-topic').innerHTML =
+      `Topic: <code>${controlTopics[currentQuickNode]}</code> | Trạng thái: <strong id="quick-node-state">${isOn ? 'ĐANG BẬT' : 'TẮT'}</strong>`;
+  }
+
+  function selectQuickNode(nodeKey) {
+    if (!quickNodeMeta[nodeKey]) return;
+    currentQuickNode = nodeKey;
+    syncQuickNodeBar();
+  }
+
+  const _origUpdateLedUI = updateLedUI;
+  updateLedUI = function(prefix, isOn) {
+    _origUpdateLedUI(prefix, isOn);
+    const matchedKey = Object.keys(quickNodeMeta).find((k) => quickNodeMeta[k].prefix === prefix);
+    if (matchedKey === currentQuickNode) {
+      syncQuickNodeBar();
+    }
+  };
+
+  syncQuickNodeBar();
 </script>
 </body>
 </html>
