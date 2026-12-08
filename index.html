@@ -3,443 +3,785 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ESP32 MQTT + go2rtc Camera Dashboard</title>
+  <title>MQTT Live Monitor & ESP32 Dual Node + Camera</title>
   <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
   <style>
     :root {
       --bg: #0f172a;
-      --card: #1e293b;
+      --panel: #1e293b;
+      --panel-2: #0b1120;
       --border: #334155;
-      --text: #f8fafc;
+      --text: #f1f5f9;
       --muted: #94a3b8;
-      --ok: #22c55e;
-      --warn: #f59e0b;
-      --err: #ef4444;
+      --accent: #38bdf8;
+      --accent-text: #0f172a;
+      --green: #22c55e;
+      --yellow: #eab308;
+      --red: #ef4444;
+      --orange: #f97316;
+      --badge-off-bg: rgba(239, 68, 68, 0.15);
+      --badge-off-text: #fca5a5;
+      --badge-off-border: rgba(239, 68, 68, 0.3);
+      --badge-on-bg: rgba(34, 197, 94, 0.15);
+      --badge-on-text: #86efac;
+      --badge-on-border: rgba(34, 197, 94, 0.3);
     }
-    * { box-sizing: border-box; }
+
+    body.light-theme {
+      --bg: #f1f5f9;
+      --panel: #ffffff;
+      --panel-2: #f8fafc;
+      --border: #cbd5e1;
+      --text: #0f172a;
+      --muted: #475569;
+      --accent: #0284c7;
+      --accent-text: #ffffff;
+      --green: #16a34a;
+      --yellow: #ca8a04;
+      --red: #dc2626;
+      --orange: #ea580c;
+      --badge-off-bg: rgba(220, 38, 38, 0.12);
+      --badge-off-text: #b91c1c;
+      --badge-off-border: rgba(220, 38, 38, 0.28);
+      --badge-on-bg: rgba(22, 163, 74, 0.12);
+      --badge-on-text: #15803d;
+      --badge-on-border: rgba(22, 163, 74, 0.28);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
-      margin: 0;
-      padding: 16px;
-      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       background: var(--bg);
       color: var(--text);
-    }
-    .topbar {
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: space-between;
-      align-items: center;
-      gap: 12px;
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 12px 16px;
-      margin-bottom: 16px;
-    }
-    .badge {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      padding: 6px 12px;
-      border-radius: 999px;
-      font-size: 13px;
-      font-weight: 600;
-      background: #0f172a;
-      border: 1px solid var(--border);
-    }
-    .dot {
-      width: 9px;
-      height: 9px;
-      border-radius: 50%;
-      background: var(--warn);
-    }
-    .dot.ok { background: var(--ok); }
-    .dot.err { background: var(--err); }
-    .grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
-      gap: 16px;
-      margin-bottom: 16px;
-    }
-    .card {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 12px;
+      line-height: 1.5;
       padding: 16px;
     }
-    h2 {
-      margin: 0 0 12px;
-      font-size: 16px;
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: space-between;
-      align-items: center;
-      gap: 8px;
+    .container { max-width: 1360px; margin: 0 auto; }
+    header {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      gap: 12px; padding-bottom: 16px; border-bottom: 1px solid var(--border); margin-bottom: 18px;
     }
-    .metrics {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 10px;
-      margin-bottom: 14px;
-    }
-    .metric {
-      background: #0f172a;
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 10px;
-    }
-    .metric .label { font-size: 12px; color: var(--muted); }
-    .metric .val { font-size: 18px; font-weight: 700; margin-top: 4px; }
-    .row {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      align-items: center;
-    }
-    button, input {
-      font-family: inherit;
-      font-size: 13px;
-      border-radius: 8px;
-      border: 1px solid var(--border);
-    }
-    button {
-      background: #0ea5e9;
-      color: #fff;
-      border: none;
-      padding: 8px 12px;
-      font-weight: 600;
+    h1 { font-size: 1.35rem; font-weight: 700; display: flex; align-items: center; gap: 10px; }
+    .header-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .theme-btn {
+      display: inline-flex; align-items: center; gap: 6px;
+      background: var(--panel); color: var(--text); border: 1px solid var(--border);
+      padding: 6px 12px; border-radius: 999px; font-size: 0.84rem; font-weight: 600;
       cursor: pointer;
     }
-    button:hover { opacity: 0.92; }
-    button.secondary {
-      background: #334155;
-      color: var(--text);
+    .status-badge {
+      display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px;
+      border-radius: 999px; font-size: 0.85rem; font-weight: 600;
+      background: var(--badge-off-bg); color: var(--badge-off-text); border: 1px solid var(--badge-off-border);
     }
-    input {
-      background: #0f172a;
-      color: var(--text);
-      padding: 8px 10px;
+    .status-badge.connected {
+      background: var(--badge-on-bg); color: var(--badge-on-text); border-color: var(--badge-on-border);
     }
-    .cam-box {
-      background: #000;
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      overflow: hidden;
-      min-height: 260px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      margin-top: 12px;
+    .dot { width: 9px; height: 9px; border-radius: 50%; background: currentColor; }
+
+    .nodes-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));
+      gap: 16px; margin-bottom: 18px;
     }
-    .cam-box video {
-      width: 100%;
-      max-height: 480px;
-      object-fit: contain;
-      display: block;
-      background: #000;
+    @media (max-width: 520px) { .nodes-grid { grid-template-columns: 1fr; } }
+
+    .node-card {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 16px;
     }
-    .hint {
-      font-size: 12px;
-      color: var(--muted);
-      margin-top: 8px;
-      line-height: 1.45;
+    .node-header {
+      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px;
+      padding-bottom: 12px; margin-bottom: 14px; border-bottom: 1px solid var(--border);
     }
-    .log {
-      background: #0b1120;
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 10px 12px;
-      height: 150px;
-      overflow-y: auto;
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-size: 12px;
-      color: #cbd5e1;
-      white-space: pre-wrap;
+    .node-title { font-weight: 700; font-size: 1.05rem; display: flex; align-items: center; gap: 8px; }
+    .node-pill {
+      font-size: 0.75rem; padding: 2px 9px; border-radius: 999px; font-weight: 600;
+      background: rgba(148, 163, 184, 0.15); color: var(--muted);
     }
+    .node-pill.online { background: var(--badge-on-bg); color: var(--badge-on-text); }
+    .node-meta { font-size: 0.78rem; color: var(--muted); }
+
+    .metrics-grid {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 14px;
+    }
+    @media (max-width: 480px) { .metrics-grid { grid-template-columns: 1fr; } }
+    .metric-box {
+      background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px; padding: 12px;
+    }
+    .metric-label { font-size: 0.75rem; color: var(--muted); margin-bottom: 4px; }
+    .metric-val { font-size: 1.4rem; font-weight: 700; }
+    .metric-sub { font-size: 0.74rem; color: var(--muted); margin-top: 3px; }
+    .temp-color { color: var(--orange); }
+    .humi-color { color: var(--accent); }
+    .air-good { color: var(--green); }
+    .air-mid { color: var(--yellow); }
+    .air-bad { color: var(--red); }
+
+    .led-bar {
+      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;
+      background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px;
+    }
+    .led-info { display: flex; align-items: center; gap: 10px; font-size: 0.9rem; font-weight: 600; }
+    .led-bulb {
+      width: 14px; height: 14px; border-radius: 50%; background: #475569;
+      transition: all 0.25s;
+    }
+    .led-bulb.on {
+      background: #facc15; box-shadow: 0 0 12px #facc15, 0 0 24px rgba(250, 204, 21, 0.6);
+    }
+    .led-actions { display: flex; align-items: center; gap: 8px; }
+
+    .switch { position: relative; display: inline-block; width: 46px; height: 24px; }
+    .switch input { opacity: 0; width: 0; height: 0; }
+    .slider {
+      position: absolute; cursor: pointer; inset: 0; background: #475569;
+      transition: 0.25s; border-radius: 24px;
+    }
+    .slider:before {
+      position: absolute; content: ""; height: 18px; width: 18px; left: 3px; bottom: 3px;
+      background: white; transition: 0.25s; border-radius: 50%;
+    }
+    input:checked + .slider { background: var(--green); }
+    input:checked + .slider:before { transform: translateX(22px); }
+
+    .main-grid { display: grid; grid-template-columns: 340px 1fr; gap: 16px; }
+    @media (max-width: 900px) { .main-grid { grid-template-columns: 1fr; } }
+
+    .card {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 16px;
+      margin-bottom: 16px;
+    }
+    .card h2 {
+      font-size: 0.95rem; text-transform: uppercase; letter-spacing: 0.04em;
+      color: var(--accent); margin-bottom: 12px;
+    }
+    label { display: block; font-size: 0.8rem; color: var(--muted); margin-bottom: 4px; }
+    input[type="text"], select, textarea {
+      width: 100%; background: var(--panel-2); border: 1px solid var(--border);
+      color: var(--text); padding: 8px 10px; border-radius: 8px; font-size: 0.88rem;
+      margin-bottom: 10px; font-family: inherit;
+    }
+    textarea { font-family: monospace; resize: vertical; min-height: 68px; }
+    button {
+      cursor: pointer; border: none; border-radius: 8px; padding: 8px 14px;
+      font-size: 0.85rem; font-weight: 600; transition: opacity 0.2s;
+    }
+    button:hover:not(:disabled) { opacity: 0.9; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-primary { background: var(--accent); color: var(--accent-text); }
+    .btn-danger { background: var(--red); color: white; }
+    .btn-ghost { background: var(--panel-2); color: var(--text); border: 1px solid var(--border); }
+    .btn-sm { padding: 5px 10px; font-size: 0.78rem; }
+    .btn-row { display: flex; gap: 8px; flex-wrap: wrap; }
+
+    .topic-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+    .topic-tag {
+      display: inline-flex; align-items: center; gap: 6px; font-size: 0.78rem;
+      background: var(--panel-2); border: 1px solid var(--border); padding: 4px 9px; border-radius: 6px;
+    }
+    .topic-tag button { background: none; color: var(--red); padding: 0 2px; font-size: 0.9rem; }
+
+    .log-toolbar {
+      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap;
+      gap: 8px; margin-bottom: 12px;
+    }
+    .log-toolbar input { width: 220px; margin-bottom: 0; }
+    .log-box {
+      background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px;
+      height: 520px; overflow-y: auto; padding: 10px; font-family: monospace; font-size: 0.83rem;
+    }
+    .log-item { border-bottom: 1px solid var(--border); padding: 8px 6px; }
+    .log-item:last-child { border-bottom: none; }
+    .log-meta { display: flex; justify-content: space-between; color: var(--muted); font-size: 0.76rem; margin-bottom: 4px; }
+    .log-topic { color: var(--accent); font-weight: 700; }
+    .log-payload { white-space: pre-wrap; word-break: break-all; color: var(--text); }
+
+    .cam-wrap {
+      background: #000; border: 1px solid var(--border); border-radius: 10px;
+      overflow: hidden; min-height: 260px; max-height: 480px;
+      display: flex; align-items: center; justify-content: center; margin-top: 10px;
+    }
+    .cam-wrap video {
+      width: 100%; max-height: 480px; object-fit: contain; display: block; background: #000;
+    }
+    .cam-note { font-size: 0.78rem; color: var(--muted); margin-top: 8px; }
   </style>
 </head>
 <body>
-  <div class="topbar">
-    <div>
-      <strong>Dashboard: ESP32-C Gateway + MQTT + go2rtc (cam1)</strong>
-      <div class="hint" style="margin:2px 0 0;">MQTT: wss://broker.emqx.io:8084/mqtt | go2rtc: http://127.0.0.1:1984 (src=cam1)</div>
+<div class="container">
+  <header>
+    <h1>MQTT Live Monitor & ESP32 Nodes + Camera</h1>
+    <div class="header-actions">
+      <button id="themeToggle" class="theme-btn" onclick="toggleTheme()">☀️ Giao diện Sáng</button>
+      <div id="connBadge" class="status-badge">
+        <span class="dot"></span>
+        <span id="connText">Chưa kết nối</span>
+      </div>
     </div>
-    <div class="badge">
-      <span id="mqttDot" class="dot"></span>
-      <span id="mqttStatusText">Đang kết nối MQTT...</span>
-    </div>
-  </div>
+  </header>
 
-  <div class="grid">
-    <!-- Node 1 -->
-    <div class="card">
-      <h2>
-        <span>Node 1 (ESP32-C)</span>
-        <span id="n1LedBadge" class="badge">LED: --</span>
-      </h2>
-      <div class="metrics">
-        <div class="metric">
-          <div class="label">Nhiệt độ</div>
-          <div id="n1Temp" class="val">-- °C</div>
-        </div>
-        <div class="metric">
-          <div class="label">Độ ẩm</div>
-          <div id="n1Humi" class="val">-- %</div>
-        </div>
-        <div class="metric">
-          <div class="label">MQ-135 (%)</div>
-          <div id="n1Air" class="val">-- %</div>
-        </div>
-      </div>
-      <div class="row">
-        <button onclick="sendLed('esp32c/node1/control', 1)">Bật LED 1</button>
-        <button class="secondary" onclick="sendLed('esp32c/node1/control', 0)">Tắt LED 1</button>
-      </div>
-    </div>
-
-    <!-- Node 2 -->
-    <div class="card">
-      <h2>
-        <span>Node 2 (ESP32 Dev)</span>
-        <span id="n2LedBadge" class="badge">LED: --</span>
-      </h2>
-      <div class="metrics">
-        <div class="metric">
-          <div class="label">Nhiệt độ</div>
-          <div id="n2Temp" class="val">-- °C</div>
-        </div>
-        <div class="metric">
-          <div class="label">Độ ẩm</div>
-          <div id="n2Humi" class="val">-- %</div>
-        </div>
-        <div class="metric">
-          <div class="label">MQ-135 (%)</div>
-          <div id="n2Air" class="val">-- %</div>
-        </div>
-      </div>
-      <div class="row">
-        <button onclick="sendLed('esp32dev/node2/control', 1)">Bật LED 2</button>
-        <button class="secondary" onclick="sendLed('esp32dev/node2/control', 0)">Tắt LED 2</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- go2rtc Camera cam1 -->
+  <!-- THANH CHỌN NHANH NODE ĐIỀU KHIỂN LED -->
   <div class="card" style="margin-bottom: 16px;">
-    <h2>
-      <span>Camera cam1 (go2rtc - 127.0.0.1:1984)</span>
-      <div class="row">
-        <button class="secondary" onclick="window.open('http://127.0.0.1:1984/stream.html?src=cam1', '_blank')">Mở go2rtc stream.html</button>
-        <button onclick="startMseStream()">Kết nối lại luồng</button>
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+      <h2 style="margin-bottom:0;">Điều khiển nhanh LED theo Node</h2>
+      <div class="btn-row" style="gap:6px;">
+        <button type="button" id="quick-tab-node1" class="btn-primary btn-sm" onclick="selectQuickNode('node1')">Node 1</button>
+        <button type="button" id="quick-tab-node2" class="btn-ghost btn-sm" onclick="selectQuickNode('node2')">Node 2</button>
+        <button type="button" id="quick-tab-esp32dev" class="btn-ghost btn-sm" onclick="selectQuickNode('esp32dev')">ESP32 Dev</button>
       </div>
-    </h2>
-    <div class="row">
-      <input id="wsUrlInput" type="text" style="flex:1;min-width:260px;" value="wss://dependent-reynolds-presidential-electron.trycloudflare.com/api/ws?src=cam1" />
-      <button class="secondary" onclick="startMseStream()">Áp dụng WS URL</button>
     </div>
-    <div class="cam-box">
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+      <div>
+        <div id="quick-node-label" style="font-weight:700;">ESP32-C Node 1</div>
+        <div id="quick-node-topic" style="font-size:0.8rem; color:var(--muted);">Topic: esp32c/node1/control | Trạng thái: <strong id="quick-node-state">TẮT</strong></div>
+      </div>
+      <div class="btn-row">
+        <button type="button" class="btn-primary btn-sm" onclick="sendLedCmd(currentQuickNode, 1)">BẬT LED</button>
+        <button type="button" class="btn-ghost btn-sm" onclick="sendLedCmd(currentQuickNode, 0)">TẮT LED</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- CAMERA IP (go2rtc cam1) -->
+  <section class="card" style="margin-bottom: 18px;">
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:10px;">
+      <h2 style="margin-bottom:0;">Camera IP (go2rtc - cam1)</h2>
+      <div class="btn-row">
+        <button type="button" class="btn-ghost btn-sm" onclick="setCamPreset('wss://dependent-reynolds-presidential-electron.trycloudflare.com/api/ws?src=cam1')">Tunnel WSS</button>
+        <button type="button" class="btn-ghost btn-sm" onclick="setCamPreset('ws://127.0.0.1:1984/api/ws?src=cam1')">Local 127.0.0.1</button>
+        <button type="button" class="btn-primary btn-sm" onclick="startCamStream()">Kết nối lại Camera</button>
+      </div>
+    </div>
+    <input type="text" id="camWsUrl" value="wss://dependent-reynolds-presidential-electron.trycloudflare.com/api/ws?src=cam1" style="margin-bottom:0;" />
+    <div class="cam-wrap">
       <video id="camVideo" autoplay muted playsinline controls></video>
     </div>
-    <div class="hint">
-      Luồng kết nối qua MSE WebSocket của <code>go2rtc</code> (không cần chuyển mã sang MJPEG). Nếu trình duyệt không phát trực tiếp, bấm <strong>Mở go2rtc stream.html</strong> để kiểm tra trực tiếp trên <code>127.0.0.1:1984</code>.
+    <div class="cam-note" id="camStatusNote">Trạng thái luồng: Đang khởi tạo MSE WebSocket...</div>
+  </section>
+
+  <section class="nodes-grid">
+    <!-- NODE 1 (ESP32-C) -->
+    <div class="node-card">
+      <div class="node-header">
+        <div class="node-title">
+          <span>ESP32-C Node 1</span>
+          <span id="n1-status" class="node-pill">Offline</span>
+        </div>
+        <div id="n1-meta" class="node-meta">WiFi: -- dBm | Uptime: --s</div>
+      </div>
+      <div class="metrics-grid">
+        <div class="metric-box">
+          <div class="metric-label">Nhiệt độ (DHT20)</div>
+          <div id="n1-temp" class="metric-val temp-color">-- °C</div>
+          <div id="n1-time" class="metric-sub">Chưa có dữ liệu</div>
+        </div>
+        <div class="metric-box">
+          <div class="metric-label">Độ ẩm (DHT20)</div>
+          <div id="n1-humi" class="metric-val humi-color">-- %</div>
+          <div class="metric-sub">Cảm biến I2C</div>
+        </div>
+        <div class="metric-box">
+          <div class="metric-label">Không khí (MQ-135)</div>
+          <div id="n1-air" class="metric-val air-good">-- %</div>
+          <div id="n1-raw" class="metric-sub">ADC: -- / 4095</div>
+        </div>
+      </div>
+      <div class="led-bar">
+        <div class="led-info">
+          <span id="n1-bulb" class="led-bulb"></span>
+          <span>Đèn LED Node 1: <strong id="n1-led-text">TẮT</strong></span>
+        </div>
+        <div class="led-actions">
+          <label class="switch">
+            <input type="checkbox" id="n1-toggle" onchange="toggleLed('node1', this.checked)" />
+            <span class="slider"></span>
+          </label>
+          <button class="btn-primary btn-sm" onclick="sendLedCmd('node1', 1)">BẬT</button>
+          <button class="btn-ghost btn-sm" onclick="sendLedCmd('node1', 0)">TẮT</button>
+        </div>
+      </div>
     </div>
+
+    <!-- NODE 2 (ESP32-C) -->
+    <div class="node-card">
+      <div class="node-header">
+        <div class="node-title">
+          <span>ESP32-C Node 2</span>
+          <span id="n2-status" class="node-pill">Offline</span>
+        </div>
+        <div id="n2-meta" class="node-meta">WiFi: -- dBm | Uptime: --s</div>
+      </div>
+      <div class="metrics-grid">
+        <div class="metric-box">
+          <div class="metric-label">Nhiệt độ (DHT20)</div>
+          <div id="n2-temp" class="metric-val temp-color">-- °C</div>
+          <div id="n2-time" class="metric-sub">Chưa có dữ liệu</div>
+        </div>
+        <div class="metric-box">
+          <div class="metric-label">Độ ẩm (DHT20)</div>
+          <div id="n2-humi" class="metric-val humi-color">-- %</div>
+          <div id="n2-sub" class="metric-sub">Cảm biến I2C</div>
+        </div>
+        <div class="metric-box">
+          <div class="metric-label">Không khí (MQ-135)</div>
+          <div id="n2-air" class="metric-val air-good">-- %</div>
+          <div id="n2-raw" class="metric-sub">ADC: -- / 4095</div>
+        </div>
+      </div>
+      <div class="led-bar">
+        <div class="led-info">
+          <span id="n2-bulb" class="led-bulb"></span>
+          <span>Đèn LED Node 2: <strong id="n2-led-text">TẮT</strong></span>
+        </div>
+        <div class="led-actions">
+          <label class="switch">
+            <input type="checkbox" id="n2-toggle" onchange="toggleLed('node2', this.checked)" />
+            <span class="slider"></span>
+          </label>
+          <button class="btn-primary btn-sm" onclick="sendLedCmd('node2', 1)">BẬT</button>
+          <button class="btn-ghost btn-sm" onclick="sendLedCmd('node2', 0)">TẮT</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ESP32 DEV -->
+    <div class="node-card">
+      <div class="node-header">
+        <div class="node-title">
+          <span>ESP32 Dev</span>
+          <span id="dev-status" class="node-pill">Offline</span>
+        </div>
+        <div id="dev-meta" class="node-meta">WiFi: -- dBm | Uptime: --s</div>
+      </div>
+      <div class="metrics-grid">
+        <div class="metric-box">
+          <div class="metric-label">Nhiệt độ (DHT20)</div>
+          <div id="dev-temp" class="metric-val temp-color">-- °C</div>
+          <div id="dev-time" class="metric-sub">Chưa có dữ liệu</div>
+        </div>
+        <div class="metric-box">
+          <div class="metric-label">Độ ẩm (DHT20)</div>
+          <div id="dev-humi" class="metric-val humi-color">-- %</div>
+          <div id="dev-sub" class="metric-sub">Cảm biến I2C</div>
+        </div>
+        <div class="metric-box">
+          <div class="metric-label">Không khí (MQ-135)</div>
+          <div id="dev-air" class="metric-val air-good">-- %</div>
+          <div id="dev-raw" class="metric-sub">ADC: -- / 4095</div>
+        </div>
+      </div>
+      <div class="led-bar">
+        <div class="led-info">
+          <span id="dev-bulb" class="led-bulb"></span>
+          <span>Đèn LED ESP32 Dev: <strong id="dev-led-text">TẮT</strong></span>
+        </div>
+        <div class="led-actions">
+          <label class="switch">
+            <input type="checkbox" id="dev-toggle" onchange="toggleLed('esp32dev', this.checked)" />
+            <span class="slider"></span>
+          </label>
+          <button class="btn-primary btn-sm" onclick="sendLedCmd('esp32dev', 1)">BẬT</button>
+          <button class="btn-ghost btn-sm" onclick="sendLedCmd('esp32dev', 0)">TẮT</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="main-grid">
+    <aside>
+      <div class="card">
+        <h2>1. Kết nối Broker (WSS)</h2>
+        <label>Chọn Broker công cộng hoặc nhập URL</label>
+        <select id="brokerPreset" onchange="document.getElementById('brokerUrl').value = this.value">
+          <option value="wss://broker.emqx.io:8084/mqtt">EMQX (wss://broker.emqx.io:8084/mqtt)</option>
+          <option value="wss://test.mosquitto.org:8081">Mosquitto (wss://test.mosquitto.org:8081)</option>
+          <option value="wss://broker.hivemq.com:8884/mqtt">HiveMQ (wss://broker.hivemq.com:8884/mqtt)</option>
+        </select>
+        <input type="text" id="brokerUrl" value="wss://broker.emqx.io:8084/mqtt" />
+        <label>Client ID</label>
+        <input type="text" id="clientId" />
+        <div class="btn-row">
+          <button id="btnConnect" class="btn-primary" onclick="connectMqtt()">Kết nối</button>
+          <button id="btnDisconnect" class="btn-danger" onclick="disconnectMqtt()" disabled>Ngắt kết nối</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>2. Đăng ký Topic (Subscribe)</h2>
+        <label>Nhập Topic (hỗ trợ +, #)</label>
+        <div class="btn-row" style="flex-wrap: nowrap;">
+          <input type="text" id="subTopicInput" placeholder="esp32dev/#" style="margin-bottom:0" />
+          <button class="btn-primary" onclick="addTopic()">Thêm</button>
+        </div>
+        <div id="topicList" class="topic-list"></div>
+      </div>
+
+      <div class="card">
+        <h2>3. Gửi thử tin nhắn (Publish)</h2>
+        <label>Topic đích</label>
+        <input type="text" id="pubTopic" value="esp32dev/control" />
+        <label>Nội dung (JSON / Text)</label>
+        <textarea id="pubPayload">{"led": 1}</textarea>
+        <button class="btn-primary" style="width:100%" onclick="publishCustom()">Gửi tin nhắn</button>
+      </div>
+    </aside>
+
+    <main class="card">
+      <div class="log-toolbar">
+        <h2 style="margin-bottom:0">4. Luồng dữ liệu Real-time (<span id="msgCount">0</span>)</h2>
+        <div class="btn-row">
+          <input type="text" id="filterInput" placeholder="Lọc theo topic/nội dung..." oninput="renderLogs()" />
+          <button id="btnPause" class="btn-ghost btn-sm" onclick="togglePause()">Tạm dừng</button>
+          <button class="btn-ghost btn-sm" onclick="clearLogs()">Xóa log</button>
+        </div>
+      </div>
+      <div id="logBox" class="log-box"></div>
+    </main>
   </div>
+</div>
 
-  <!-- Log -->
-  <div class="card">
-    <h2>
-      <span>Log hệ thống</span>
-      <button class="secondary" onclick="document.getElementById('logBox').textContent = ''">Xóa log</button>
-    </h2>
-    <div id="logBox" class="log"></div>
-  </div>
+<script>
+  let client = null;
+  let isPaused = false;
+  let logs = [];
+  let subscribedTopics = JSON.parse(localStorage.getItem('mqtt_topics_v3')) || ['esp32c/#', 'esp32dev/#'];
+  const lastSeen = { node1: 0, node2: 0, esp32dev: 0 };
+  const controlTopics = {
+    node1: 'esp32c/node1/control',
+    node2: 'esp32c/node2/control',
+    esp32dev: 'esp32dev/control'
+  };
 
-  <script>
-    const TOPICS = {
-      n1Sensor: "esp32c/node1/sensor/data",
-      n1Status: "esp32c/node1/status",
-      n1Control: "esp32c/node1/control",
-      n2Sensor: "esp32dev/node2/sensor/data",
-      n2Status: "esp32dev/node2/status",
-      n2Control: "esp32dev/node2/control"
-    };
-
-    function appendLog(line) {
-      const box = document.getElementById("logBox");
-      const now = new Date().toLocaleTimeString();
-      box.textContent += `[${now}] ${line}\n`;
-      box.scrollTop = box.scrollHeight;
+  function pushSystemLog(topic, text) {
+    if (!isPaused) {
+      logs.unshift({ time: new Date().toLocaleTimeString('vi-VN'), topic, text });
+      if (logs.length > 200) logs.pop();
+      renderLogs();
     }
+  }
 
-    // --- MQTT ---
-    const client = mqtt.connect("wss://broker.emqx.io:8084/mqtt", {
-      clientId: "web_go2rtc_" + Math.random().toString(16).slice(2, 8),
-      clean: true,
-      reconnectPeriod: 3000
-    });
+  function applyTheme(theme) {
+    const isLight = theme === 'light';
+    document.body.classList.toggle('light-theme', isLight);
+    document.getElementById('themeToggle').textContent = isLight ? '🌙 Giao diện Tối' : '☀️ Giao diện Sáng';
+  }
 
-    const dot = document.getElementById("mqttDot");
-    const statusText = document.getElementById("mqttStatusText");
+  function toggleTheme() {
+    const nextTheme = document.body.classList.contains('light-theme') ? 'dark' : 'light';
+    localStorage.setItem('mqtt_theme', nextTheme);
+    applyTheme(nextTheme);
+  }
 
-    client.on("connect", () => {
-      dot.className = "dot ok";
-      statusText.textContent = "Đã kết nối MQTT";
-      appendLog("MQTT connected.");
-      Object.values(TOPICS).forEach(t => {
-        if (!t.endsWith("/control")) client.subscribe(t);
-      });
-    });
+  applyTheme(localStorage.getItem('mqtt_theme') || 'dark');
+  document.getElementById('clientId').value = 'WebClient-' + Math.random().toString(16).substring(2, 8);
+  renderTopics();
 
-    client.on("reconnect", () => {
-      dot.className = "dot";
-      statusText.textContent = "Đang kết nối lại MQTT...";
-    });
-
-    client.on("error", (err) => {
-      dot.className = "dot err";
-      statusText.textContent = "Lỗi MQTT";
-      appendLog("MQTT error: " + err.message);
-    });
-
-    function parseLed(raw) {
-      const s = String(raw).trim();
-      try {
-        const j = JSON.parse(s);
-        if (j.led !== undefined) return (j.led === true || j.led === 1 || String(j.led).toLowerCase() === "on" || String(j.led) === "1") ? "ON" : "OFF";
-        if (j.state !== undefined) return (String(j.state).toLowerCase() === "on" || String(j.state) === "1") ? "ON" : "OFF";
-      } catch (_) {}
-      const low = s.toLowerCase();
-      if (low === "1" || low === "on" || low === "true") return "ON";
-      if (low === "0" || low === "off" || low === "false") return "OFF";
-      return null;
-    }
-
-    function updateSensorUI(prefix, raw) {
-      try {
-        const d = JSON.parse(raw);
-        if (d.temp !== undefined && d.temp !== null) {
-          document.getElementById(prefix + "Temp").textContent = Number(d.temp).toFixed(1) + " °C";
-        }
-        if (d.humi !== undefined && d.humi !== null) {
-          document.getElementById(prefix + "Humi").textContent = Number(d.humi).toFixed(1) + " %";
-        }
-        if (d.air_quality !== undefined && d.air_quality !== null) {
-          document.getElementById(prefix + "Air").textContent = d.air_quality + " %";
-        }
-      } catch (e) {
-        appendLog("JSON parse error: " + raw);
-      }
-    }
-
-    client.on("message", (topic, payload) => {
-      const msg = payload.toString();
-      if (topic === TOPICS.n1Sensor) {
-        updateSensorUI("n1", msg);
-      } else if (topic === TOPICS.n2Sensor) {
-        updateSensorUI("n2", msg);
-      } else if (topic === TOPICS.n1Status) {
-        const st = parseLed(msg);
-        if (st) document.getElementById("n1LedBadge").textContent = "LED: " + st;
-        appendLog("N1 status: " + msg);
-      } else if (topic === TOPICS.n2Status) {
-        const st = parseLed(msg);
-        if (st) document.getElementById("n2LedBadge").textContent = "LED: " + st;
-        appendLog("N2 status: " + msg);
+  setInterval(() => {
+    const now = Date.now();
+    [
+      { key: 'node1', prefix: 'n1' },
+      { key: 'node2', prefix: 'n2' },
+      { key: 'esp32dev', prefix: 'dev' }
+    ].forEach(({ key, prefix }) => {
+      const el = document.getElementById(prefix + '-status');
+      if (lastSeen[key] && (now - lastSeen[key] < 15000)) {
+        el.textContent = 'Online';
+        el.classList.add('online');
+      } else {
+        el.textContent = 'Offline';
+        el.classList.remove('online');
       }
     });
+  }, 3000);
 
-    function sendLed(topic, val) {
-      if (!client.connected) {
-        appendLog("Chưa kết nối MQTT để gửi lệnh.");
-        return;
-      }
-      const body = JSON.stringify({ led: val });
-      client.publish(topic, body);
-      appendLog(`Publish ${topic}: ${body}`);
+  function setConnUI(connected) {
+    const badge = document.getElementById('connBadge');
+    const text = document.getElementById('connText');
+    document.getElementById('btnConnect').disabled = connected;
+    document.getElementById('btnDisconnect').disabled = !connected;
+    badge.classList.toggle('connected', connected);
+    text.textContent = connected ? 'Đã kết nối Broker' : 'Chưa kết nối';
+  }
+
+  function connectMqtt() {
+    const url = document.getElementById('brokerUrl').value.trim();
+    const clientId = document.getElementById('clientId').value.trim();
+    if (!url) return alert('Vui lòng nhập URL Broker!');
+
+    document.getElementById('connText').textContent = 'Đang kết nối...';
+    client = mqtt.connect(url, { clientId, clean: true, connectTimeout: 5000, reconnectPeriod: 3000 });
+
+    client.on('connect', () => {
+      setConnUI(true);
+      subscribedTopics.forEach(t => client.subscribe(t));
+    });
+
+    client.on('message', (topic, payload) => {
+      const text = payload.toString();
+      handleNodeData(topic, text);
+      pushSystemLog(topic, text);
+    });
+
+    client.on('close', () => setConnUI(false));
+    client.on('error', (err) => console.error('MQTT Error:', err));
+  }
+
+  function disconnectMqtt() {
+    if (client) { client.end(); client = null; }
+    setConnUI(false);
+  }
+
+  function handleNodeData(topic, rawText) {
+    let data;
+    try { data = JSON.parse(rawText); } catch (e) { return; }
+
+    let prefix = null;
+    let nodeKey = null;
+    if (topic.startsWith('esp32c/node1/')) {
+      prefix = 'n1'; nodeKey = 'node1';
+    } else if (topic.startsWith('esp32c/node2/')) {
+      prefix = 'n2'; nodeKey = 'node2';
+    } else if (topic.startsWith('esp32dev/')) {
+      prefix = 'dev'; nodeKey = 'esp32dev';
+      const base = topic.split('/').slice(0, -2).join('/') || 'esp32dev';
+      controlTopics.esp32dev = `${base}/control`;
+    } else {
+      return;
     }
 
-    // --- go2rtc MSE Stream ---
-    const videoEl = document.getElementById("camVideo");
-    const wsUrlInput = document.getElementById("wsUrlInput");
-    let ws = null;
-    let mediaSource = null;
-    let sourceBuffer = null;
-    const queue = [];
+    lastSeen[nodeKey] = Date.now();
+    const stEl = document.getElementById(prefix + '-status');
+    stEl.textContent = 'Online';
+    stEl.classList.add('online');
 
-    function cleanupStream() {
-      if (ws) {
-        ws.onopen = ws.onmessage = ws.onerror = ws.onclose = null;
-        try { ws.close(); } catch (_) {}
-        ws = null;
+    if (topic.endsWith('/sensor/data')) {
+      if (data.temp !== undefined) document.getElementById(prefix + '-temp').textContent = data.temp + ' °C';
+      if (data.humi !== undefined) document.getElementById(prefix + '-humi').textContent = data.humi + ' %';
+      if (data.air_quality !== undefined) {
+        const airEl = document.getElementById(prefix + '-air');
+        const pct = Number(data.air_quality);
+        let label = 'Tốt';
+        airEl.className = 'metric-val air-good';
+        if (pct > 60) { label = 'Ô nhiễm'; airEl.className = 'metric-val air-bad'; }
+        else if (pct > 35) { label = 'Trung bình'; airEl.className = 'metric-val air-mid'; }
+        airEl.textContent = `${pct}% (${label})`;
       }
-      queue.length = 0;
-      sourceBuffer = null;
-      mediaSource = null;
+      if (data.mq135_raw !== undefined) {
+        document.getElementById(prefix + '-raw').textContent = `ADC: ${data.mq135_raw} / 4095`;
+      }
+      document.getElementById(prefix + '-time').textContent = 'Cập nhật: ' + new Date().toLocaleTimeString('vi-VN');
+      const rssi = data.wifi_rssi !== undefined ? data.wifi_rssi : '--';
+      const up = data.uptime_s !== undefined ? data.uptime_s : '--';
+      document.getElementById(prefix + '-meta').textContent = `WiFi: ${rssi} dBm | Uptime: ${up}s`;
     }
 
-    function drainQueue() {
-      if (!sourceBuffer || sourceBuffer.updating || queue.length === 0) return;
-      const chunk = queue.shift();
-      try {
-        sourceBuffer.appendBuffer(chunk);
-      } catch (e) {
-        appendLog("MSE appendBuffer error: " + e.message);
-      }
+    if (topic.endsWith('/status') && data.led !== undefined) {
+      updateLedUI(prefix, Number(data.led) === 1);
+    }
+  }
+
+  function updateLedUI(prefix, isOn) {
+    document.getElementById(prefix + '-toggle').checked = isOn;
+    document.getElementById(prefix + '-led-text').textContent = isOn ? 'ĐANG BẬT' : 'TẮT';
+    document.getElementById(prefix + '-bulb').classList.toggle('on', isOn);
+  }
+
+  function toggleLed(nodeKey, checked) {
+    sendLedCmd(nodeKey, checked ? 1 : 0);
+  }
+
+  function sendLedCmd(nodeKey, val) {
+    if (!client || !client.connected) return alert('Bạn chưa kết nối MQTT Broker!');
+    client.publish(controlTopics[nodeKey], JSON.stringify({ led: val }));
+  }
+
+  function addTopic() {
+    const input = document.getElementById('subTopicInput');
+    const topic = input.value.trim();
+    if (!topic || subscribedTopics.includes(topic)) return;
+    subscribedTopics.push(topic);
+    localStorage.setItem('mqtt_topics_v3', JSON.stringify(subscribedTopics));
+    if (client && client.connected) client.subscribe(topic);
+    input.value = '';
+    renderTopics();
+  }
+
+  function removeTopic(topic) {
+    subscribedTopics = subscribedTopics.filter(t => t !== topic);
+    localStorage.setItem('mqtt_topics_v3', JSON.stringify(subscribedTopics));
+    if (client && client.connected) client.unsubscribe(topic);
+    renderTopics();
+  }
+
+  function renderTopics() {
+    const box = document.getElementById('topicList');
+    box.innerHTML = subscribedTopics.map(t =>
+      `<span class="topic-tag">${t} <button onclick="removeTopic('${t}')">×</button></span>`
+    ).join('');
+  }
+
+  function publishCustom() {
+    if (!client || !client.connected) return alert('Chưa kết nối MQTT Broker!');
+    const topic = document.getElementById('pubTopic').value.trim();
+    const payload = document.getElementById('pubPayload').value;
+    if (!topic) return;
+    client.publish(topic, payload);
+  }
+
+  function togglePause() {
+    isPaused = !isPaused;
+    document.getElementById('btnPause').textContent = isPaused ? 'Tiếp tục' : 'Tạm dừng';
+  }
+
+  function clearLogs() {
+    logs = [];
+    renderLogs();
+  }
+
+  function renderLogs() {
+    const kw = document.getElementById('filterInput').value.toLowerCase();
+    const filtered = logs.filter(l => l.topic.toLowerCase().includes(kw) || l.text.toLowerCase().includes(kw));
+    document.getElementById('msgCount').textContent = filtered.length;
+    document.getElementById('logBox').innerHTML = filtered.map(l => {
+      let formatted = l.text;
+      try { formatted = JSON.stringify(JSON.parse(l.text), null, 2); } catch (e) {}
+      return `<div class="log-item">
+        <div class="log-meta"><span class="log-topic">${l.topic}</span><span>${l.time}</span></div>
+        <div class="log-payload">${formatted}</div>
+      </div>`;
+    }).join('');
+  }
+
+  const quickNodeMeta = {
+    node1: { prefix: 'n1', name: 'ESP32-C Node 1' },
+    node2: { prefix: 'n2', name: 'ESP32-C Node 2' },
+    esp32dev: { prefix: 'dev', name: 'ESP32 Dev' }
+  };
+  let currentQuickNode = 'node1';
+
+  function syncQuickNodeBar() {
+    const meta = quickNodeMeta[currentQuickNode];
+    ['node1', 'node2', 'esp32dev'].forEach((key) => {
+      const btn = document.getElementById('quick-tab-' + key);
+      if (btn) btn.className = (key === currentQuickNode) ? 'btn-primary btn-sm' : 'btn-ghost btn-sm';
+    });
+
+    const isOn = document.getElementById(meta.prefix + '-toggle')?.checked || false;
+    document.getElementById('quick-node-label').textContent = meta.name;
+    document.getElementById('quick-node-topic').innerHTML =
+      `Topic: <code>${controlTopics[currentQuickNode]}</code> | Trạng thái: <strong id="quick-node-state">${isOn ? 'ĐANG BẬT' : 'TẮT'}</strong>`;
+  }
+
+  function selectQuickNode(nodeKey) {
+    if (!quickNodeMeta[nodeKey]) return;
+    currentQuickNode = nodeKey;
+    syncQuickNodeBar();
+  }
+
+  const _origUpdateLedUI = updateLedUI;
+  updateLedUI = function(prefix, isOn) {
+    _origUpdateLedUI(prefix, isOn);
+    const matchedKey = Object.keys(quickNodeMeta).find((k) => quickNodeMeta[k].prefix === prefix);
+    if (matchedKey === currentQuickNode) {
+      syncQuickNodeBar();
+    }
+  };
+
+  syncQuickNodeBar();
+
+  // --- CAMERA go2rtc MSE ---
+  const camVideo = document.getElementById('camVideo');
+  const camWsInput = document.getElementById('camWsUrl');
+  const camNote = document.getElementById('camStatusNote');
+  let camWs = null;
+  let camMs = null;
+  let camSb = null;
+  const camQueue = [];
+
+  function setCamNote(msg) {
+    camNote.textContent = 'Trạng thái luồng: ' + msg;
+    pushSystemLog('camera/cam1', msg);
+  }
+
+  function setCamPreset(url) {
+    camWsInput.value = url;
+    startCamStream();
+  }
+
+  function cleanupCam() {
+    if (camWs) {
+      camWs.onopen = camWs.onmessage = camWs.onerror = camWs.onclose = null;
+      try { camWs.close(); } catch (_) {}
+      camWs = null;
+    }
+    camQueue.length = 0;
+    camSb = null;
+    camMs = null;
+  }
+
+  function drainCamQueue() {
+    if (!camSb || camSb.updating || camQueue.length === 0) return;
+    const chunk = camQueue.shift();
+    try {
+      camSb.appendBuffer(chunk);
+    } catch (e) {
+      setCamNote('Lỗi ghi dữ liệu MSE: ' + e.message);
+    }
+  }
+
+  function startCamStream() {
+    cleanupCam();
+    const url = camWsInput.value.trim();
+    if (!url) return;
+    if (!window.MediaSource) {
+      setCamNote('Trình duyệt không hỗ trợ MediaSource.');
+      return;
     }
 
-    function startMseStream() {
-      cleanupStream();
-      const url = wsUrlInput.value.trim();
-      if (!url) return;
-      if (!window.MediaSource) {
-        appendLog("Trình duyệt không hỗ trợ MediaSource.");
-        return;
-      }
+    setCamNote('Đang kết nối ' + url + '...');
+    camMs = new MediaSource();
+    camVideo.src = URL.createObjectURL(camMs);
 
-      mediaSource = new MediaSource();
-      videoEl.src = URL.createObjectURL(mediaSource);
+    camMs.addEventListener('sourceopen', () => {
+      camWs = new WebSocket(url);
+      camWs.binaryType = 'arraybuffer';
 
-      mediaSource.addEventListener("sourceopen", () => {
-        ws = new WebSocket(url);
-        ws.binaryType = "arraybuffer";
+      camWs.onopen = () => {
+        setCamNote('Đã mở WebSocket, đang đàm phán luồng MSE...');
+        camWs.send(JSON.stringify({
+          type: 'mse',
+          value: 'video/mp4; codecs="avc1.640029"'
+        }));
+      };
 
-        ws.onopen = () => {
-          appendLog("go2rtc WS connected: " + url);
-          ws.send(JSON.stringify({
-            type: "mse",
-            value: 'video/mp4; codecs="avc1.640029"'
-          }));
-        };
-
-        ws.onmessage = (ev) => {
-          if (typeof ev.data === "string") {
-            let msg = null;
-            try { msg = JSON.parse(ev.data); } catch (_) {}
-            if (msg && msg.type === "mse" && msg.value) {
-              try {
-                sourceBuffer = mediaSource.addSourceBuffer(msg.value);
-                sourceBuffer.mode = "segments";
-                sourceBuffer.addEventListener("updateend", drainQueue);
-                appendLog("MSE codec ready: " + msg.value);
-                drainQueue();
-              } catch (e) {
-                appendLog("addSourceBuffer error: " + e.message);
-              }
+      camWs.onmessage = (ev) => {
+        if (typeof ev.data === 'string') {
+          let parsed = null;
+          try { parsed = JSON.parse(ev.data); } catch (_) {}
+          if (parsed && parsed.type === 'mse' && parsed.value) {
+            try {
+              camSb = camMs.addSourceBuffer(parsed.value);
+              camSb.mode = 'segments';
+              camSb.addEventListener('updateend', drainCamQueue);
+              setCamNote('Đang phát trực tiếp (' + parsed.value + ')');
+              drainCamQueue();
+            } catch (e) {
+              setCamNote('Không khởi tạo được SourceBuffer: ' + e.message);
             }
-            return;
           }
-          if (ev.data instanceof ArrayBuffer) {
-            queue.push(ev.data);
-            drainQueue();
-          }
-        };
+          return;
+        }
+        if (ev.data instanceof ArrayBuffer) {
+          camQueue.push(ev.data);
+          drainCamQueue();
+        }
+      };
 
-        ws.onerror = () => appendLog("go2rtc WS error.");
-        ws.onclose = () => appendLog("go2rtc WS closed.");
-      }, { once: true });
-    }
+      camWs.onerror = () => setCamNote('Lỗi kết nối WebSocket tới go2rtc.');
+      camWs.onclose = () => setCamNote('Kết nối WebSocket camera đã đóng.');
+    }, { once: true });
+  }
 
-    startMseStream();
-  </script>
+  startCamStream();
+</script>
 </body>
 </html>
