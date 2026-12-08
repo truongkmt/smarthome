@@ -56,6 +56,32 @@
       line-height: 1.5;
       padding: 16px;
     }
+
+    /* Màn hình đăng nhập */
+    .auth-overlay {
+      position: fixed; inset: 0; z-index: 999;
+      background: rgba(2, 6, 23, 0.92);
+      backdrop-filter: blur(6px);
+      display: flex; align-items: center; justify-content: center;
+      padding: 16px;
+    }
+    .auth-overlay.hidden { display: none; }
+    .auth-card {
+      width: 100%; max-width: 390px;
+      background: var(--panel); border: 1px solid var(--border);
+      border-radius: 14px; padding: 22px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+    }
+    .auth-card h2 {
+      font-size: 1.15rem; color: var(--accent); margin-bottom: 6px;
+    }
+    .auth-desc {
+      font-size: 0.82rem; color: var(--muted); margin-bottom: 16px;
+    }
+    .auth-err {
+      color: var(--red); font-size: 0.82rem; min-height: 20px; margin-bottom: 8px;
+    }
+
     .container { max-width: 1360px; margin: 0 auto; }
     header {
       display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
@@ -155,7 +181,7 @@
       color: var(--accent); margin-bottom: 12px;
     }
     label { display: block; font-size: 0.8rem; color: var(--muted); margin-bottom: 4px; }
-    input[type="text"], select, textarea {
+    input[type="text"], input[type="password"], select, textarea {
       width: 100%; background: var(--panel-2); border: 1px solid var(--border);
       color: var(--text); padding: 8px 10px; border-radius: 8px; font-size: 0.88rem;
       margin-bottom: 10px; font-family: inherit;
@@ -207,6 +233,21 @@
   </style>
 </head>
 <body>
+
+<!-- MÀN HÌNH ĐĂNG NHẬP -->
+<div id="authOverlay" class="auth-overlay">
+  <form class="auth-card" onsubmit="handleLogin(event)">
+    <h2>Đăng nhập hệ thống</h2>
+    <p class="auth-desc">Vui lòng đăng nhập để xem cảm biến, điều khiển LED và mở luồng camera.</p>
+    <label for="loginUser">Tên đăng nhập</label>
+    <input type="text" id="loginUser" autocomplete="username" required />
+    <label for="loginPass">Mật khẩu</label>
+    <input type="password" id="loginPass" autocomplete="current-password" required />
+    <div id="authError" class="auth-err"></div>
+    <button type="submit" id="btnLogin" class="btn-primary" style="width:100%">Đăng nhập</button>
+  </form>
+</div>
+
 <div class="container">
   <header>
     <h1>MQTT Live Monitor & ESP32 Nodes + Camera</h1>
@@ -216,6 +257,7 @@
         <span class="dot"></span>
         <span id="connText">Chưa kết nối</span>
       </div>
+      <button type="button" class="btn-ghost btn-sm" onclick="logout()">Đăng xuất</button>
     </div>
   </header>
 
@@ -255,7 +297,7 @@
     <div class="cam-wrap">
       <video id="camVideo" autoplay muted playsinline controls></video>
     </div>
-    <div class="cam-note" id="camStatusNote">Trạng thái luồng: Đang khởi tạo MSE WebSocket...</div>
+    <div class="cam-note" id="camStatusNote">Trạng thái luồng: Chờ đăng nhập...</div>
   </section>
 
   <section class="nodes-grid">
@@ -440,6 +482,92 @@
 </div>
 
 <script>
+  // --- CẤU HÌNH ĐĂNG NHẬP ---
+  // Mặc định: user = admin, pass = 123456 (SHA-256)
+  // Đổi mật khẩu: chạy sha256Hex("mat_khau_moi") trong Console rồi thay vào AUTH_PASS_HASH
+  const AUTH_USER = 'admin';
+  const AUTH_PASS_HASH = '8d969eef6ecad3c29a3a629280e686cf0c3f5d5a86aff3ca12020c923adc6c92';
+  const AUTH_SESSION_KEY = 'smarthome_auth_ok_v1';
+  const MAX_FAILS = 5;
+  const LOCK_MS = 30000;
+
+  let failedAttempts = 0;
+  let lockUntil = 0;
+  let isAuthenticated = false;
+
+  async function sha256Hex(plainText) {
+    const data = new TextEncoder().encode(plainText);
+    const digest = await crypto.subtle.digest('SHA-256', data);
+    return Array.from(new Uint8Array(digest))
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
+  }
+
+  function setControlsEnabled(enabled) {
+    ['n1-toggle', 'n2-toggle', 'dev-toggle', 'btnConnect', 'btnDisconnect', 'camWsUrl'].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.disabled = !enabled;
+    });
+  }
+
+  async function handleLogin(ev) {
+    ev.preventDefault();
+    const errEl = document.getElementById('authError');
+    const btnEl = document.getElementById('btnLogin');
+    const now = Date.now();
+
+    if (now < lockUntil) {
+      const sec = Math.ceil((lockUntil - now) / 1000);
+      errEl.textContent = `Sai quá nhiều lần. Thử lại sau ${sec}s.`;
+      return;
+    }
+
+    const u = document.getElementById('loginUser').value.trim();
+    const p = document.getElementById('loginPass').value;
+
+    btnEl.disabled = true;
+    errEl.textContent = 'Đang kiểm tra...';
+
+    try {
+      const pHash = await sha256Hex(p);
+      if (u === AUTH_USER && pHash === AUTH_PASS_HASH) {
+        failedAttempts = 0;
+        lockUntil = 0;
+        isAuthenticated = true;
+        sessionStorage.setItem(AUTH_SESSION_KEY, '1');
+        document.getElementById('loginPass').value = '';
+        errEl.textContent = '';
+        document.getElementById('authOverlay').classList.add('hidden');
+        setControlsEnabled(true);
+        startCamStream();
+      } else {
+        failedAttempts += 1;
+        if (failedAttempts >= MAX_FAILS) {
+          lockUntil = Date.now() + LOCK_MS;
+          errEl.textContent = `Sai ${MAX_FAILS} lần. Khóa đăng nhập 30 giây.`;
+        } else {
+          errEl.textContent = `Sai tài khoản hoặc mật khẩu (${failedAttempts}/${MAX_FAILS}).`;
+        }
+      }
+    } finally {
+      btnEl.disabled = false;
+    }
+  }
+
+  function logout() {
+    isAuthenticated = false;
+    sessionStorage.removeItem(AUTH_SESSION_KEY);
+    disconnectMqtt();
+    cleanupCam();
+    camVideo.removeAttribute('src');
+    camNote.textContent = 'Trạng thái luồng: Đã đăng xuất.';
+    setControlsEnabled(false);
+    document.getElementById('authError').textContent = '';
+    document.getElementById('authOverlay').classList.remove('hidden');
+    document.getElementById('loginUser').focus();
+  }
+
+  // --- MQTT & DASHBOARD ---
   let client = null;
   let isPaused = false;
   let logs = [];
@@ -496,13 +624,14 @@
   function setConnUI(connected) {
     const badge = document.getElementById('connBadge');
     const text = document.getElementById('connText');
-    document.getElementById('btnConnect').disabled = connected;
-    document.getElementById('btnDisconnect').disabled = !connected;
+    document.getElementById('btnConnect').disabled = !isAuthenticated || connected;
+    document.getElementById('btnDisconnect').disabled = !isAuthenticated || !connected;
     badge.classList.toggle('connected', connected);
     text.textContent = connected ? 'Đã kết nối Broker' : 'Chưa kết nối';
   }
 
   function connectMqtt() {
+    if (!isAuthenticated) return alert('Vui lòng đăng nhập trước!');
     const url = document.getElementById('brokerUrl').value.trim();
     const clientId = document.getElementById('clientId').value.trim();
     if (!url) return alert('Vui lòng nhập URL Broker!');
@@ -590,11 +719,13 @@
   }
 
   function sendLedCmd(nodeKey, val) {
+    if (!isAuthenticated) return alert('Vui lòng đăng nhập trước!');
     if (!client || !client.connected) return alert('Bạn chưa kết nối MQTT Broker!');
     client.publish(controlTopics[nodeKey], JSON.stringify({ led: val }));
   }
 
   function addTopic() {
+    if (!isAuthenticated) return alert('Vui lòng đăng nhập trước!');
     const input = document.getElementById('subTopicInput');
     const topic = input.value.trim();
     if (!topic || subscribedTopics.includes(topic)) return;
@@ -606,6 +737,7 @@
   }
 
   function removeTopic(topic) {
+    if (!isAuthenticated) return alert('Vui lòng đăng nhập trước!');
     subscribedTopics = subscribedTopics.filter(t => t !== topic);
     localStorage.setItem('mqtt_topics_v3', JSON.stringify(subscribedTopics));
     if (client && client.connected) client.unsubscribe(topic);
@@ -620,6 +752,7 @@
   }
 
   function publishCustom() {
+    if (!isAuthenticated) return alert('Vui lòng đăng nhập trước!');
     if (!client || !client.connected) return alert('Chưa kết nối MQTT Broker!');
     const topic = document.getElementById('pubTopic').value.trim();
     const payload = document.getElementById('pubPayload').value;
@@ -703,6 +836,7 @@
   }
 
   function setCamPreset(url) {
+    if (!isAuthenticated) return alert('Vui lòng đăng nhập trước!');
     camWsInput.value = url;
     startCamStream();
   }
@@ -729,6 +863,7 @@
   }
 
   function startCamStream() {
+    if (!isAuthenticated) return;
     cleanupCam();
     const url = camWsInput.value.trim();
     if (!url) return;
@@ -781,7 +916,16 @@
     }, { once: true });
   }
 
-  startCamStream();
+  // Khởi tạo trạng thái khóa nếu chưa đăng nhập
+  if (sessionStorage.getItem(AUTH_SESSION_KEY) === '1') {
+    isAuthenticated = true;
+    document.getElementById('authOverlay').classList.add('hidden');
+    setControlsEnabled(true);
+    startCamStream();
+  } else {
+    setControlsEnabled(false);
+    document.getElementById('loginUser').focus();
+  }
 </script>
 </body>
 </html>
