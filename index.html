@@ -789,9 +789,6 @@ document.getElementById('clientId').value = savedClientId;
     startCamStream();
   }
 
-
-  const MQTT_BROKER_STORAGE_KEY = 'mqtt_broker_url_v1';
-
 // Khôi phục URL Broker đã chọn trước đó (nếu có)
 const savedBrokerUrl = localStorage.getItem(MQTT_BROKER_STORAGE_KEY);
 if (savedBrokerUrl) {
