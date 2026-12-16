@@ -446,7 +446,10 @@
         </select>
         <input type="text" id="brokerUrl" value="wss://broker.emqx.io:8084/mqtt" />
         <label>Client ID</label>
-        <input type="text" id="clientId" />
+        <div class="btn-row" style="flex-wrap: nowrap; margin-bottom: 10px;">
+          <input type="text" id="clientId" style="margin-bottom: 0;" />
+          <button type="button" class="btn-ghost btn-sm" onclick="regenerateClientId()">Tạo mới</button>
+        </div>
         <div class="btn-row">
           <button id="btnConnect" class="btn-primary" onclick="connectMqtt()">Kết nối</button>
           <button id="btnDisconnect" class="btn-danger" onclick="disconnectMqtt()" disabled>Ngắt kết nối</button>
@@ -655,10 +658,11 @@
   
   function logout(reasonMsg = '') {
     isAuthenticated = false;
+    camManualStop = true;
     clearSessionStorage();
     stopSessionWatcher();
     disconnectMqtt();
-    cleanupCam();
+    cleanupCam(true);
     camVideo.removeAttribute('src');
     camNote.textContent = 'Trạng thái luồng: Đã đăng xuất.';
     setControlsEnabled(false);
@@ -723,7 +727,27 @@
   }
 
   applyTheme(localStorage.getItem('mqtt_theme') || 'dark');
-  document.getElementById('clientId').value = 'WebClient-' + Math.random().toString(16).substring(2, 8);
+  const MQTT_BROKER_STORAGE_KEY = 'mqtt_broker_url_v1';
+const MQTT_CLIENT_ID_STORAGE_KEY = 'mqtt_client_id_v1';
+
+// 1. Khôi phục Broker URL đã lưu (nếu có)
+const savedBrokerUrl = localStorage.getItem(MQTT_BROKER_STORAGE_KEY);
+if (savedBrokerUrl) {
+  document.getElementById('brokerUrl').value = savedBrokerUrl;
+  const presetEl = document.getElementById('brokerPreset');
+  if ([...presetEl.options].some(opt => opt.value === savedBrokerUrl)) {
+    presetEl.value = savedBrokerUrl;
+  }
+}
+
+// 2. Khôi phục Client ID đã lưu (nếu chưa có thì tạo ngẫu nhiên 1 lần rồi lưu lại)
+let savedClientId = localStorage.getItem(MQTT_CLIENT_ID_STORAGE_KEY);
+if (!savedClientId) {
+  savedClientId = 'WebClient-' + Math.random().toString(16).substring(2, 8);
+  localStorage.setItem(MQTT_CLIENT_ID_STORAGE_KEY, savedClientId);
+}
+document.getElementById('clientId').value = savedClientId;
+
   renderTopics();
 
   setInterval(() => {
@@ -757,14 +781,14 @@
     document.getElementById('authOverlay').classList.add('hidden');
     setControlsEnabled(true);
     startSessionWatcher();
-    
-    // Tự động kết nối MQTT Broker nếu chưa kết nối
+  
     if (!client || !client.connected) {
       connectMqtt();
     }
-    
+  
     startCamStream();
   }
+
 
   const MQTT_BROKER_STORAGE_KEY = 'mqtt_broker_url_v1';
 
@@ -778,16 +802,30 @@ if (savedBrokerUrl) {
   }
 }
 
+  function regenerateClientId() {
+    const newId = 'WebClient-' + Math.random().toString(16).substring(2, 8);
+    document.getElementById('clientId').value = newId;
+    localStorage.setItem(MQTT_CLIENT_ID_STORAGE_KEY, newId);
+  }
+
 function connectMqtt() {
     if (!isAuthenticated) return alert('Vui lòng đăng nhập trước!');
     const url = document.getElementById('brokerUrl').value.trim();
-    const clientId = document.getElementById('clientId').value.trim();
+    let clientId = document.getElementById('clientId').value.trim();
+  
     if (!url) return alert('Vui lòng nhập URL Broker!');
   
-    // Lưu lại URL Broker vừa dùng
-    localStorage.setItem(MQTT_BROKER_STORAGE_KEY, url);
+    // Nếu người dùng xóa trắng ô Client ID thì tự tạo lại mã mới
+    if (!clientId) {
+      clientId = 'WebClient-' + Math.random().toString(16).substring(2, 8);
+      document.getElementById('clientId').value = clientId;
+    }
   
-    // Đóng kết nối cũ nếu đang tồn tại để tránh mở nhiều socket song song
+    // Lưu cả Broker URL và Client ID vào localStorage cho lần đăng nhập/F5 sau
+    localStorage.setItem(MQTT_BROKER_STORAGE_KEY, url);
+    localStorage.setItem(MQTT_CLIENT_ID_STORAGE_KEY, clientId);
+  
+    // Đóng kết nối cũ nếu đang tồn tại để tránh mở trùng socket
     if (client) {
       try { client.end(true); } catch (_) {}
       client = null;
@@ -806,7 +844,7 @@ function connectMqtt() {
     client.on('connect', () => {
       setConnUI(true);
       subscribedTopics.forEach(t => client.subscribe(t));
-      pushSystemLog('system/mqtt', `Đã tự động kết nối tới ${url}`);
+      pushSystemLog('system/mqtt', `Đã kết nối ${url} (Client ID: ${clientId})`);
     });
   
     client.on('message', (topic, payload) => {
@@ -821,6 +859,7 @@ function connectMqtt() {
       setConnUI(false);
     });
   }
+
 
   function disconnectMqtt() {
     if (client) { client.end(); client = null; }
@@ -992,6 +1031,11 @@ function connectMqtt() {
   // --- CAMERA go2rtc MSE ---
   const camVideo = document.getElementById('camVideo');
   const camWsInput = document.getElementById('camWsUrl');
+  camWsInput.addEventListener('change', () => {
+    const val = camWsInput.value.trim();
+    if (val) localStorage.setItem(CAM_WS_STORAGE_KEY, val);
+  });
+
   const camNote = document.getElementById('camStatusNote');
   let camWs = null;
   let camMs = null;
@@ -1003,51 +1047,40 @@ function connectMqtt() {
     pushSystemLog('camera/cam1', msg);
   }
 
-  function setCamPreset(url) {
+ function setCamPreset(url) {
     if (!isAuthenticated) return alert('Vui lòng đăng nhập trước!');
     camWsInput.value = url;
+    localStorage.setItem(CAM_WS_STORAGE_KEY, url.trim());
     startCamStream();
   }
-
-  function cleanupCam() {
-    if (camWs) {
-      camWs.onopen = camWs.onmessage = camWs.onerror = camWs.onclose = null;
-      try { camWs.close(); } catch (_) {}
-      camWs = null;
-    }
-    camQueue.length = 0;
-    camSb = null;
-    camMs = null;
-  }
-
-  function drainCamQueue() {
-    if (!camSb || camSb.updating || camQueue.length === 0) return;
-    const chunk = camQueue.shift();
-    try {
-      camSb.appendBuffer(chunk);
-    } catch (e) {
-      setCamNote('Lỗi ghi dữ liệu MSE: ' + e.message);
-    }
-  }
-
-  function startCamStream() {
+  
+  function startCamStream(isManual = true) {
     if (!isAuthenticated) return;
-    cleanupCam();
+    if (isManual) {
+      camManualStop = false;
+    }
+    cleanupCam(true);
+  
     const url = camWsInput.value.trim();
     if (!url) return;
+  
+    localStorage.setItem(CAM_WS_STORAGE_KEY, url);
+  
     if (!window.MediaSource) {
       setCamNote('Trình duyệt không hỗ trợ MediaSource.');
       return;
     }
-
+  
     setCamNote('Đang kết nối ' + url + '...');
     camMs = new MediaSource();
     camVideo.src = URL.createObjectURL(camMs);
-
+  
     camMs.addEventListener('sourceopen', () => {
+      if (!isAuthenticated || camManualStop) return;
+  
       camWs = new WebSocket(url);
       camWs.binaryType = 'arraybuffer';
-
+  
       camWs.onopen = () => {
         setCamNote('Đã mở WebSocket, đang đàm phán luồng MSE...');
         camWs.send(JSON.stringify({
@@ -1055,7 +1088,7 @@ function connectMqtt() {
           value: 'video/mp4; codecs="avc1.640029"'
         }));
       };
-
+  
       camWs.onmessage = (ev) => {
         if (typeof ev.data === 'string') {
           let parsed = null;
@@ -1078,10 +1111,73 @@ function connectMqtt() {
           drainCamQueue();
         }
       };
-
-      camWs.onerror = () => setCamNote('Lỗi kết nối WebSocket tới go2rtc.');
-      camWs.onclose = () => setCamNote('Kết nối WebSocket camera đã đóng.');
+  
+      camWs.onerror = () => {
+        if (!isAuthenticated || camManualStop) return;
+        setCamNote('Lỗi kết nối WebSocket tới go2rtc.');
+      };
+  
+      camWs.onclose = () => {
+        if (!isAuthenticated || camManualStop) {
+          setCamNote('Kết nối WebSocket camera đã đóng.');
+          return;
+        }
+        scheduleCamReconnect();
+      };
     }, { once: true });
+  }
+
+
+  const CAM_RECONNECT_DELAY_MS = 5000; // Thử kết nối lại sau 3 giây
+  let camReconnectTimer = null;
+  let camManualStop = false; // Cờ đánh dấu ngắt chủ động (logout / dừng tay)
+  
+  function clearCamReconnectTimer() {
+    if (camReconnectTimer) {
+      clearTimeout(camReconnectTimer);
+      camReconnectTimer = null;
+    }
+  }
+
+  function cleanupCam(cancelReconnect = true) {
+    if (cancelReconnect) {
+      clearCamReconnectTimer();
+    }
+    if (camWs) {
+      camWs.onopen = camWs.onmessage = camWs.onerror = camWs.onclose = null;
+      try { camWs.close(); } catch (_) {}
+      camWs = null;
+    }
+    camQueue.length = 0;
+    camSb = null;
+    camMs = null;
+  }
+
+  function scheduleCamReconnect() {
+    clearCamReconnectTimer();
+  
+    // Không tự kết nối lại nếu đã đăng xuất hoặc đang dừng chủ động
+    if (!isAuthenticated || camManualStop) return;
+  
+    const delaySec = Math.round(CAM_RECONNECT_DELAY_MS / 1000);
+    setCamNote(`Mất kết nối camera. Tự động thử lại sau ${delaySec}s...`);
+  
+    camReconnectTimer = setTimeout(() => {
+      camReconnectTimer = null;
+      if (!isAuthenticated || camManualStop) return;
+      startCamStream(false);
+    }, CAM_RECONNECT_DELAY_MS);
+  }
+
+
+  function drainCamQueue() {
+    if (!camSb || camSb.updating || camQueue.length === 0) return;
+    const chunk = camQueue.shift();
+    try {
+      camSb.appendBuffer(chunk);
+    } catch (e) {
+      setCamNote('Lỗi ghi dữ liệu MSE: ' + e.message);
+    }
   }
 
   // Khởi tạo trạng thái khóa nếu chưa đăng nhập
@@ -1094,6 +1190,15 @@ function connectMqtt() {
     setControlsEnabled(false);
     document.getElementById('loginUser').focus();
   }
+
+  const CAM_WS_STORAGE_KEY = 'cam_go2rtc_ws_url_v1';
+
+  // Khôi phục URL Camera go2rtc đã lưu (nếu có)
+  const savedCamUrl = localStorage.getItem(CAM_WS_STORAGE_KEY);
+  if (savedCamUrl) {
+    camWsInput.value = savedCamUrl;
+  }
+
 </script>
 </body>
 </html>
