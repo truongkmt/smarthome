@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>MQTT & ESP32 + Camera</title>
+  <title>MQTT Live Monitor & ESP32 Dual Node + Camera</title>
   <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
   <style>
     :root {
@@ -234,968 +234,1013 @@
 </head>
 <body>
 
-<!-- MÀN HÌNH ĐĂNG NHẬP -->
-<div id="authOverlay" class="auth-overlay">
-  <form class="auth-card" onsubmit="handleLogin(event)">
-    <h2>Đăng nhập hệ thống</h2>
-    <p class="auth-desc">Vui lòng đăng nhập để xem cảm biến, điều khiển LED và mở luồng camera.</p>
-    <label for="loginUser">Tên đăng nhập</label>
-    <input type="text" id="loginUser" autocomplete="username" required />
-    <label for="loginPass">Mật khẩu</label>
-    <input type="password" id="loginPass" autocomplete="current-password" required />
-    <div id="authError" class="auth-err"></div>
-    <button type="submit" id="btnLogin" class="btn-primary" style="width:100%">Đăng nhập</button>
-    <label style="display:flex; align-items:center; gap:8px; margin-bottom:12px; cursor:pointer;">
-      <input type="checkbox" id="rememberSession" style="width:auto; margin:0;" />
-      <span>Ghi nhớ phiên làm việc (24 giờ)</span>
-    </label>
-  </form>
-</div>
-
-<div class="container">
-  <header>
-  <h1>MQTT Live Monitor & ESP32 Nodes + Camera</h1>
-  <div class="header-actions">
-    <button id="themeToggle" class="theme-btn" onclick="toggleTheme()">☀️ Giao diện Sáng</button>
-    <div id="connBadge" class="status-badge">
-      <span class="dot"></span>
-      <span id="connText">Chưa kết nối</span>
-    </div>
-    <!-- THÊM HIỂN THỊ THỜI GIAN PHIÊN -->
-    <span id="sessionTimer" style="font-size:0.8rem; color:var(--muted); display:none;">Phiên: --:--</span>
-    <button type="button" class="btn-ghost btn-sm" onclick="logout()">Đăng xuất</button>
-  </div>
-</header>
-
-  <!-- THANH CHỌN NHANH NODE ĐIỀU KHIỂN LED -->
-  <div class="card" style="margin-bottom: 16px;">
-    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
-      <h2 style="margin-bottom:0;">Điều khiển nhanh LED theo Node</h2>
-      <div class="btn-row" style="gap:6px;">
-        <button type="button" id="quick-tab-node1" class="btn-primary btn-sm" onclick="selectQuickNode('node1')">Node 1</button>
-        <button type="button" id="quick-tab-node2" class="btn-ghost btn-sm" onclick="selectQuickNode('node2')">Node 2</button>
-        <button type="button" id="quick-tab-esp32dev" class="btn-ghost btn-sm" onclick="selectQuickNode('esp32dev')">ESP32 Dev</button>
-      </div>
-    </div>
-    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
-      <div>
-        <div id="quick-node-label" style="font-weight:700;">ESP32-C Node 1</div>
-        <div id="quick-node-topic" style="font-size:0.8rem; color:var(--muted);">Topic: esp32c/node1/control | Trạng thái: <strong id="quick-node-state">TẮT</strong></div>
-      </div>
-      <div class="btn-row">
-        <button type="button" class="btn-primary btn-sm" onclick="sendLedCmd(currentQuickNode, 1)">BẬT LED</button>
-        <button type="button" class="btn-ghost btn-sm" onclick="sendLedCmd(currentQuickNode, 0)">TẮT LED</button>
-      </div>
-    </div>
+  <!-- MÀN HÌNH ĐĂNG NHẬP -->
+  <div id="authOverlay" class="auth-overlay">
+    <form class="auth-card" onsubmit="handleLogin(event)">
+      <h2>Đăng nhập hệ thống</h2>
+      <p class="auth-desc">Vui lòng đăng nhập để xem cảm biến, điều khiển LED và mở luồng camera.</p>
+      <label for="loginUser">Tên đăng nhập</label>
+      <input type="text" id="loginUser" autocomplete="username" required />
+      <label for="loginPass">Mật khẩu</label>
+      <input type="password" id="loginPass" autocomplete="current-password" required />
+      <label style="display:flex; align-items:center; gap:8px; margin-bottom:12px; cursor:pointer;">
+        <input type="checkbox" id="rememberSession" style="width:auto; margin:0;" />
+        <span>Ghi nhớ phiên làm việc (24 giờ)</span>
+      </label>
+      <div id="authError" class="auth-err"></div>
+      <button type="submit" id="btnLogin" class="btn-primary" style="width:100%">Đăng nhập</button>
+    </form>
   </div>
 
-  <!-- CAMERA IP (go2rtc cam1) -->
-  <section class="card" style="margin-bottom: 18px;">
-    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:10px;">
-      <h2 style="margin-bottom:0;">Camera IP (go2rtc - cam1)</h2>
-      <div class="btn-row">
-        <button type="button" class="btn-ghost btn-sm" onclick="setCamPreset('wss://pursue-seattle-sharing-klein.trycloudflare.com/api/ws?src=cam1')">Tunnel WSS</button>
-        <button type="button" class="btn-ghost btn-sm" onclick="setCamPreset('ws://127.0.0.1:1984/api/ws?src=cam1')">Local 127.0.0.1</button>
-        <button type="button" class="btn-primary btn-sm" onclick="startCamStream()">Kết nối lại Camera</button>
+  <div class="container">
+    <header>
+      <h1>MQTT Live Monitor & ESP32 Nodes + Camera</h1>
+      <div class="header-actions">
+        <button id="themeToggle" class="theme-btn" onclick="toggleTheme()">☀️ Giao diện Sáng</button>
+        <div id="connBadge" class="status-badge">
+          <span class="dot"></span>
+          <span id="connText">Chưa kết nối</span>
+        </div>
+        <span id="sessionTimer" style="font-size:0.8rem; color:var(--muted); display:none;">Phiên: --:--</span>
+        <button type="button" class="btn-ghost btn-sm" onclick="logout()">Đăng xuất</button>
       </div>
-    </div>
-    <input type="text" id="camWsUrl" value="wss://pursue-seattle-sharing-klein.trycloudflare.com/api/ws?src=cam1" style="margin-bottom:0;" />
-    <div class="cam-wrap">
-      <video id="camVideo" autoplay muted playsinline controls></video>
-    </div>
-    <div class="cam-note" id="camStatusNote">Trạng thái luồng: Chờ đăng nhập...</div>
-  </section>
+    </header>
 
-  <section class="nodes-grid">
-    <!-- NODE 1 (ESP32-C) -->
-    <div class="node-card">
-      <div class="node-header">
-        <div class="node-title">
-          <span>ESP32-C Node 1</span>
-          <span id="n1-status" class="node-pill">Offline</span>
-        </div>
-        <div id="n1-meta" class="node-meta">WiFi: -- dBm | Uptime: --s</div>
-      </div>
-      <div class="metrics-grid">
-        <div class="metric-box">
-          <div class="metric-label">Nhiệt độ (DHT20)</div>
-          <div id="n1-temp" class="metric-val temp-color">-- °C</div>
-          <div id="n1-time" class="metric-sub">Chưa có dữ liệu</div>
-        </div>
-        <div class="metric-box">
-          <div class="metric-label">Độ ẩm (DHT20)</div>
-          <div id="n1-humi" class="metric-val humi-color">-- %</div>
-          <div class="metric-sub">Cảm biến I2C</div>
-        </div>
-        <div class="metric-box">
-          <div class="metric-label">Không khí (MQ-135)</div>
-          <div id="n1-air" class="metric-val air-good">-- %</div>
-          <div id="n1-raw" class="metric-sub">ADC: -- / 4095</div>
+    <!-- THANH CHỌN NHANH NODE ĐIỀU KHIỂN LED -->
+    <div class="card" style="margin-bottom: 16px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+        <h2 style="margin-bottom:0;">Điều khiển nhanh LED theo Node</h2>
+        <div class="btn-row" style="gap:6px;">
+          <button type="button" id="quick-tab-node1" class="btn-primary btn-sm" onclick="selectQuickNode('node1')">Node 1</button>
+          <button type="button" id="quick-tab-node2" class="btn-ghost btn-sm" onclick="selectQuickNode('node2')">Node 2</button>
+          <button type="button" id="quick-tab-esp32dev" class="btn-ghost btn-sm" onclick="selectQuickNode('esp32dev')">ESP32 Dev</button>
         </div>
       </div>
-      <div class="led-bar">
-        <div class="led-info">
-          <span id="n1-bulb" class="led-bulb"></span>
-          <span>Đèn LED Node 1: <strong id="n1-led-text">TẮT</strong></span>
-        </div>
-        <div class="led-actions">
-          <label class="switch">
-            <input type="checkbox" id="n1-toggle" onchange="toggleLed('node1', this.checked)" />
-            <span class="slider"></span>
-          </label>
-          <button class="btn-primary btn-sm" onclick="sendLedCmd('node1', 1)">BẬT</button>
-          <button class="btn-ghost btn-sm" onclick="sendLedCmd('node1', 0)">TẮT</button>
-        </div>
-      </div>
-    </div>
-
-    <!-- NODE 2 (ESP32-C) -->
-    <div class="node-card">
-      <div class="node-header">
-        <div class="node-title">
-          <span>ESP32-C Node 2</span>
-          <span id="n2-status" class="node-pill">Offline</span>
-        </div>
-        <div id="n2-meta" class="node-meta">WiFi: -- dBm | Uptime: --s</div>
-      </div>
-      <div class="metrics-grid">
-        <div class="metric-box">
-          <div class="metric-label">Nhiệt độ (DHT20)</div>
-          <div id="n2-temp" class="metric-val temp-color">-- °C</div>
-          <div id="n2-time" class="metric-sub">Chưa có dữ liệu</div>
-        </div>
-        <div class="metric-box">
-          <div class="metric-label">Độ ẩm (DHT20)</div>
-          <div id="n2-humi" class="metric-val humi-color">-- %</div>
-          <div id="n2-sub" class="metric-sub">Cảm biến I2C</div>
-        </div>
-        <div class="metric-box">
-          <div class="metric-label">Không khí (MQ-135)</div>
-          <div id="n2-air" class="metric-val air-good">-- %</div>
-          <div id="n2-raw" class="metric-sub">ADC: -- / 4095</div>
-        </div>
-      </div>
-      <div class="led-bar">
-        <div class="led-info">
-          <span id="n2-bulb" class="led-bulb"></span>
-          <span>Đèn LED Node 2: <strong id="n2-led-text">TẮT</strong></span>
-        </div>
-        <div class="led-actions">
-          <label class="switch">
-            <input type="checkbox" id="n2-toggle" onchange="toggleLed('node2', this.checked)" />
-            <span class="slider"></span>
-          </label>
-          <button class="btn-primary btn-sm" onclick="sendLedCmd('node2', 1)">BẬT</button>
-          <button class="btn-ghost btn-sm" onclick="sendLedCmd('node2', 0)">TẮT</button>
-        </div>
-      </div>
-    </div>
-
-    <!-- ESP32 DEV -->
-    <div class="node-card">
-      <div class="node-header">
-        <div class="node-title">
-          <span>ESP32 Dev</span>
-          <span id="dev-status" class="node-pill">Offline</span>
-        </div>
-        <div id="dev-meta" class="node-meta">WiFi: -- dBm | Uptime: --s</div>
-      </div>
-      <div class="metrics-grid">
-        <div class="metric-box">
-          <div class="metric-label">Nhiệt độ (DHT20)</div>
-          <div id="dev-temp" class="metric-val temp-color">-- °C</div>
-          <div id="dev-time" class="metric-sub">Chưa có dữ liệu</div>
-        </div>
-        <div class="metric-box">
-          <div class="metric-label">Độ ẩm (DHT20)</div>
-          <div id="dev-humi" class="metric-val humi-color">-- %</div>
-          <div id="dev-sub" class="metric-sub">Cảm biến I2C</div>
-        </div>
-        <div class="metric-box">
-          <div class="metric-label">Không khí (MQ-135)</div>
-          <div id="dev-air" class="metric-val air-good">-- %</div>
-          <div id="dev-raw" class="metric-sub">ADC: -- / 4095</div>
-        </div>
-      </div>
-      <div class="led-bar">
-        <div class="led-info">
-          <span id="dev-bulb" class="led-bulb"></span>
-          <span>Đèn LED ESP32 Dev: <strong id="dev-led-text">TẮT</strong></span>
-        </div>
-        <div class="led-actions">
-          <label class="switch">
-            <input type="checkbox" id="dev-toggle" onchange="toggleLed('esp32dev', this.checked)" />
-            <span class="slider"></span>
-          </label>
-          <button class="btn-primary btn-sm" onclick="sendLedCmd('esp32dev', 1)">BẬT</button>
-          <button class="btn-ghost btn-sm" onclick="sendLedCmd('esp32dev', 0)">TẮT</button>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <div class="main-grid">
-    <aside>
-      <div class="card">
-        <h2>1. Kết nối Broker (WSS)</h2>
-        <label>Chọn Broker công cộng hoặc nhập URL</label>
-        <select id="brokerPreset" onchange="document.getElementById('brokerUrl').value = this.value">
-          <option value="wss://broker.emqx.io:8084/mqtt">EMQX (wss://broker.emqx.io:8084/mqtt)</option>
-          <option value="wss://test.mosquitto.org:8081">Mosquitto (wss://test.mosquitto.org:8081)</option>
-          <option value="wss://broker.hivemq.com:8884/mqtt">HiveMQ (wss://broker.hivemq.com:8884/mqtt)</option>
-        </select>
-        <input type="text" id="brokerUrl" value="wss://broker.emqx.io:8084/mqtt" />
-        <label>Client ID</label>
-        <div class="btn-row" style="flex-wrap: nowrap; margin-bottom: 10px;">
-          <input type="text" id="clientId" style="margin-bottom: 0;" />
-          <button type="button" class="btn-ghost btn-sm" onclick="regenerateClientId()">Tạo mới</button>
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+        <div>
+          <div id="quick-node-label" style="font-weight:700;">ESP32-C Node 1</div>
+          <div id="quick-node-topic" style="font-size:0.8rem; color:var(--muted);">Topic: esp32c/node1/control | Trạng thái: <strong id="quick-node-state">TẮT</strong></div>
         </div>
         <div class="btn-row">
-          <button id="btnConnect" class="btn-primary" onclick="connectMqtt()">Kết nối</button>
-          <button id="btnDisconnect" class="btn-danger" onclick="disconnectMqtt()" disabled>Ngắt kết nối</button>
+          <button type="button" class="btn-primary btn-sm" onclick="sendLedCmd(currentQuickNode, 1)">BẬT LED</button>
+          <button type="button" class="btn-ghost btn-sm" onclick="sendLedCmd(currentQuickNode, 0)">TẮT LED</button>
         </div>
       </div>
+    </div>
 
-      <div class="card">
-        <h2>2. Đăng ký Topic (Subscribe)</h2>
-        <label>Nhập Topic (hỗ trợ +, #)</label>
-        <div class="btn-row" style="flex-wrap: nowrap;">
-          <input type="text" id="subTopicInput" placeholder="esp32dev/#" style="margin-bottom:0" />
-          <button class="btn-primary" onclick="addTopic()">Thêm</button>
-        </div>
-        <div id="topicList" class="topic-list"></div>
-      </div>
-
-      <div class="card">
-        <h2>3. Gửi thử tin nhắn (Publish)</h2>
-        <label>Topic đích</label>
-        <input type="text" id="pubTopic" value="esp32dev/control" />
-        <label>Nội dung (JSON / Text)</label>
-        <textarea id="pubPayload">{"led": 1}</textarea>
-        <button class="btn-primary" style="width:100%" onclick="publishCustom()">Gửi tin nhắn</button>
-      </div>
-    </aside>
-
-    <main class="card">
-      <div class="log-toolbar">
-        <h2 style="margin-bottom:0">4. Luồng dữ liệu Real-time (<span id="msgCount">0</span>)</h2>
+    <!-- CAMERA IP (go2rtc cam1) -->
+    <section class="card" style="margin-bottom: 18px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:10px;">
+        <h2 style="margin-bottom:0;">Camera IP (go2rtc - cam1)</h2>
         <div class="btn-row">
-          <input type="text" id="filterInput" placeholder="Lọc theo topic/nội dung..." oninput="renderLogs()" />
-          <button id="btnPause" class="btn-ghost btn-sm" onclick="togglePause()">Tạm dừng</button>
-          <button class="btn-ghost btn-sm" onclick="clearLogs()">Xóa log</button>
+          <button type="button" class="btn-ghost btn-sm" onclick="setCamPreset('wss://integration-secret-consist-peak.trycloudflare.com/api/ws?src=cam1')">Tunnel WSS</button>
+          <button type="button" class="btn-ghost btn-sm" onclick="setCamPreset('ws://127.0.0.1:1984/api/ws?src=cam1')">Local 127.0.0.1</button>
+          <button type="button" class="btn-primary btn-sm" onclick="startCamStream(true)">Kết nối lại Camera</button>
         </div>
       </div>
-      <div id="logBox" class="log-box"></div>
-    </main>
+      <input type="text" id="camWsUrl" value="wss://integration-secret-consist-peak.trycloudflare.com/api/ws?src=cam1" style="margin-bottom:0;" />
+      <div class="cam-wrap">
+        <video id="camVideo" autoplay muted playsinline controls></video>
+      </div>
+      <div class="cam-note" id="camStatusNote">Trạng thái luồng: Chờ đăng nhập...</div>
+    </section>
+
+    <section class="nodes-grid">
+      <!-- NODE 1 (ESP32-C) -->
+      <div class="node-card">
+        <div class="node-header">
+          <div class="node-title">
+            <span>ESP32-C Node 1</span>
+            <span id="n1-status" class="node-pill">Offline</span>
+          </div>
+          <div id="n1-meta" class="node-meta">WiFi: -- dBm | Uptime: --s</div>
+        </div>
+        <div class="metrics-grid">
+          <div class="metric-box">
+            <div class="metric-label">Nhiệt độ (DHT20)</div>
+            <div id="n1-temp" class="metric-val temp-color">-- °C</div>
+            <div id="n1-time" class="metric-sub">Chưa có dữ liệu</div>
+          </div>
+          <div class="metric-box">
+            <div class="metric-label">Độ ẩm (DHT20)</div>
+            <div id="n1-humi" class="metric-val humi-color">-- %</div>
+            <div class="metric-sub">Cảm biến I2C</div>
+          </div>
+          <div class="metric-box">
+            <div class="metric-label">Không khí (MQ-135)</div>
+            <div id="n1-air" class="metric-val air-good">-- %</div>
+            <div id="n1-raw" class="metric-sub">ADC: -- / 4095</div>
+          </div>
+        </div>
+        <div class="led-bar">
+          <div class="led-info">
+            <span id="n1-bulb" class="led-bulb"></span>
+            <span>Đèn LED Node 1: <strong id="n1-led-text">TẮT</strong></span>
+          </div>
+          <div class="led-actions">
+            <label class="switch">
+              <input type="checkbox" id="n1-toggle" onchange="toggleLed('node1', this.checked)" />
+              <span class="slider"></span>
+            </label>
+            <button class="btn-primary btn-sm" onclick="sendLedCmd('node1', 1)">BẬT</button>
+            <button class="btn-ghost btn-sm" onclick="sendLedCmd('node1', 0)">TẮT</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- NODE 2 (ESP32-C) -->
+      <div class="node-card">
+        <div class="node-header">
+          <div class="node-title">
+            <span>ESP32-C Node 2</span>
+            <span id="n2-status" class="node-pill">Offline</span>
+          </div>
+          <div id="n2-meta" class="node-meta">WiFi: -- dBm | Uptime: --s</div>
+        </div>
+        <div class="metrics-grid">
+          <div class="metric-box">
+            <div class="metric-label">Nhiệt độ (DHT20)</div>
+            <div id="n2-temp" class="metric-val temp-color">-- °C</div>
+            <div id="n2-time" class="metric-sub">Chưa có dữ liệu</div>
+          </div>
+          <div class="metric-box">
+            <div class="metric-label">Độ ẩm (DHT20)</div>
+            <div id="n2-humi" class="metric-val humi-color">-- %</div>
+            <div id="n2-sub" class="metric-sub">Cảm biến I2C</div>
+          </div>
+          <div class="metric-box">
+            <div class="metric-label">Không khí (MQ-135)</div>
+            <div id="n2-air" class="metric-val air-good">-- %</div>
+            <div id="n2-raw" class="metric-sub">ADC: -- / 4095</div>
+          </div>
+        </div>
+        <div class="led-bar">
+          <div class="led-info">
+            <span id="n2-bulb" class="led-bulb"></span>
+            <span>Đèn LED Node 2: <strong id="n2-led-text">TẮT</strong></span>
+          </div>
+          <div class="led-actions">
+            <label class="switch">
+              <input type="checkbox" id="n2-toggle" onchange="toggleLed('node2', this.checked)" />
+              <span class="slider"></span>
+            </label>
+            <button class="btn-primary btn-sm" onclick="sendLedCmd('node2', 1)">BẬT</button>
+            <button class="btn-ghost btn-sm" onclick="sendLedCmd('node2', 0)">TẮT</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ESP32 DEV -->
+      <div class="node-card">
+        <div class="node-header">
+          <div class="node-title">
+            <span>ESP32 Dev</span>
+            <span id="dev-status" class="node-pill">Offline</span>
+          </div>
+          <div id="dev-meta" class="node-meta">WiFi: -- dBm | Uptime: --s</div>
+        </div>
+        <div class="metrics-grid">
+          <div class="metric-box">
+            <div class="metric-label">Nhiệt độ (DHT20)</div>
+            <div id="dev-temp" class="metric-val temp-color">-- °C</div>
+            <div id="dev-time" class="metric-sub">Chưa có dữ liệu</div>
+          </div>
+          <div class="metric-box">
+            <div class="metric-label">Độ ẩm (DHT20)</div>
+            <div id="dev-humi" class="metric-val humi-color">-- %</div>
+            <div id="dev-sub" class="metric-sub">Cảm biến I2C</div>
+          </div>
+          <div class="metric-box">
+            <div class="metric-label">Không khí (MQ-135)</div>
+            <div id="dev-air" class="metric-val air-good">-- %</div>
+            <div id="dev-raw" class="metric-sub">ADC: -- / 4095</div>
+          </div>
+        </div>
+        <div class="led-bar">
+          <div class="led-info">
+            <span id="dev-bulb" class="led-bulb"></span>
+            <span>Đèn LED ESP32 Dev: <strong id="dev-led-text">TẮT</strong></span>
+          </div>
+          <div class="led-actions">
+            <label class="switch">
+              <input type="checkbox" id="dev-toggle" onchange="toggleLed('esp32dev', this.checked)" />
+              <span class="slider"></span>
+            </label>
+            <button class="btn-primary btn-sm" onclick="sendLedCmd('esp32dev', 1)">BẬT</button>
+            <button class="btn-ghost btn-sm" onclick="sendLedCmd('esp32dev', 0)">TẮT</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="main-grid">
+      <aside>
+        <div class="card">
+          <h2>1. Kết nối Broker (WSS)</h2>
+          <label>Chọn Broker công cộng hoặc nhập URL</label>
+          <select id="brokerPreset" onchange="document.getElementById('brokerUrl').value = this.value">
+            <option value="wss://broker.emqx.io:8084/mqtt">EMQX (wss://broker.emqx.io:8084/mqtt)</option>
+            <option value="wss://test.mosquitto.org:8081">Mosquitto (wss://test.mosquitto.org:8081)</option>
+            <option value="wss://broker.hivemq.com:8884/mqtt">HiveMQ (wss://broker.hivemq.com:8884/mqtt)</option>
+          </select>
+          <input type="text" id="brokerUrl" value="wss://broker.emqx.io:8084/mqtt" />
+          <label>Client ID</label>
+          <div class="btn-row" style="flex-wrap: nowrap; margin-bottom: 10px;">
+            <input type="text" id="clientId" style="margin-bottom: 0;" />
+            <button type="button" class="btn-ghost btn-sm" onclick="regenerateClientId()">Tạo mới</button>
+          </div>
+          <div class="btn-row">
+            <button id="btnConnect" class="btn-primary" onclick="connectMqtt()">Kết nối</button>
+            <button id="btnDisconnect" class="btn-danger" onclick="disconnectMqtt()" disabled>Ngắt kết nối</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>2. Đăng ký Topic (Subscribe)</h2>
+          <label>Nhập Topic (hỗ trợ +, #)</label>
+          <div class="btn-row" style="flex-wrap: nowrap;">
+            <input type="text" id="subTopicInput" placeholder="esp32dev/#" style="margin-bottom:0" />
+            <button class="btn-primary" onclick="addTopic()">Thêm</button>
+          </div>
+          <div id="topicList" class="topic-list"></div>
+        </div>
+
+        <div class="card">
+          <h2>3. Gửi thử tin nhắn (Publish)</h2>
+          <label>Topic đích</label>
+          <input type="text" id="pubTopic" value="esp32dev/control" />
+          <label>Nội dung (JSON / Text)</label>
+          <textarea id="pubPayload">{"led": 1}</textarea>
+          <button class="btn-primary" style="width:100%" onclick="publishCustom()">Gửi tin nhắn</button>
+        </div>
+
+        <div class="card">
+          <h2>5. Đổi mật khẩu đăng nhập</h2>
+          <form onsubmit="handleChangePassword(event)">
+            <label for="oldPass">Mật khẩu hiện tại</label>
+            <input type="password" id="oldPass" autocomplete="current-password" required />
+
+            <label for="newPass">Mật khẩu mới (tối thiểu 6 ký tự)</label>
+            <input type="password" id="newPass" autocomplete="new-password" minlength="6" required />
+
+            <label for="confirmPass">Nhập lại mật khẩu mới</label>
+            <input type="password" id="confirmPass" autocomplete="new-password" minlength="6" required />
+
+            <div id="changePassMsg" style="font-size:0.8rem; min-height:20px; margin-bottom:8px;"></div>
+
+            <div class="btn-row">
+              <button type="submit" id="btnChangePass" class="btn-primary">Lưu mật khẩu mới</button>
+              <button type="button" id="btnResetPass" class="btn-ghost btn-sm" onclick="resetDefaultPassword()">Khôi phục mặc định</button>
+            </div>
+          </form>
+        </div>
+      </aside>
+
+      <main class="card">
+        <div class="log-toolbar">
+          <h2 style="margin-bottom:0">4. Luồng dữ liệu Real-time (<span id="msgCount">0</span>)</h2>
+          <div class="btn-row">
+            <input type="text" id="filterInput" placeholder="Lọc theo topic/nội dung..." oninput="renderLogs()" />
+            <button id="btnPause" class="btn-ghost btn-sm" onclick="togglePause()">Tạm dừng</button>
+            <button class="btn-ghost btn-sm" onclick="clearLogs()">Xóa log</button>
+          </div>
+        </div>
+        <div id="logBox" class="log-box"></div>
+      </main>
+    </div>
   </div>
-</div>
 
-<script>
-  // --- CẤU HÌNH ĐĂNG NHẬP & PHIÊN LÀM VIỆC (SESSION) ---
-  // Mặc định: user = admin, pass = 123 (SHA-256)
-  // Đổi mật khẩu: chạy sha256Hex("mat_khau_moi") trong Console rồi thay vào AUTH_PASS_HASH
-  const AUTH_USER = 'admin';
-  const AUTH_PASS_HASH = '90a0681324da342f44134e7f553dfb5c2f8cb8f36323b9cb5485248c144a4091';
-  const AUTH_SESSION_KEY = 'smarthome_session_v2';
-  
-  const SESSION_IDLE_MS = 30 * 60 * 1000;      // Tự đăng xuất nếu không thao tác sau 30 phút
-  const SESSION_REMEMBER_MS = 24 * 60 * 60 * 1000; // Phiên "Ghi nhớ" tối đa 24 giờ
-  const MAX_FAILS = 5;
-  const LOCK_MS = 30000;
-  
-  let failedAttempts = 0;
-  let lockUntil = 0;
-  let isAuthenticated = false;
-  let sessionCheckInterval = null;
+  <script>
+    // --- CẤU HÌNH ĐĂNG NHẬP & PHIÊN LÀM VIỆC (SESSION) ---
+    const AUTH_USER = 'admin';
+    const AUTH_PASS_HASH = '90a0681324da342f44134e7f553dfb5c2f8cb8f36323b9cb5485248c144a4091';
+    const AUTH_PASS_HASH_STORAGE_KEY = 'smarthome_auth_pass_hash_v1';
+    const AUTH_SESSION_KEY = 'smarthome_session_v2';
+    const MQTT_BROKER_STORAGE_KEY = 'mqtt_broker_url_v1';
+    const MQTT_CLIENT_ID_STORAGE_KEY = 'mqtt_client_id_v1';
+    const CAM_WS_STORAGE_KEY = 'cam_go2rtc_ws_url_v1';
 
-  // --- MQTT & DASHBOARD ---
-  let client = null;
-  let isPaused = false;
-  let logs = [];
-  let subscribedTopics = JSON.parse(localStorage.getItem('mqtt_topics_v3')) || ['esp32c/#', 'esp32dev/#'];
-  const lastSeen = { node1: 0, node2: 0, esp32dev: 0 };
-  const controlTopics = {
-    node1: 'esp32c/node1/control',
-    node2: 'esp32c/node2/control',
-    esp32dev: 'esp32dev/control'
-  };
-  
-  // Tạo mã ngẫu nhiên cho phiên làm việc
-  function generateSessionToken() {
-    const arr = new Uint8Array(16);
-    crypto.getRandomValues(arr);
-    return Array.from(arr, b => b.toString(16).padStart(2, '0')).join('');
-  }
-  
-  // Lưu thông tin phiên (JSON gồm token, user, thời điểm hết hạn)
-  function saveSession(user, remember = false) {
-    const ttl = remember ? SESSION_REMEMBER_MS : SESSION_IDLE_MS;
-    const sessionData = {
-      token: generateSessionToken(),
-      user: user,
-      remember: remember,
-      expiresAt: Date.now() + ttl
+    const SESSION_IDLE_MS = 30 * 60 * 1000;
+    const SESSION_REMEMBER_MS = 24 * 60 * 60 * 1000;
+    const CAM_RECONNECT_DELAY_MS = 3000;
+    const MAX_FAILS = 5;
+    const LOCK_MS = 30000;
+
+    // --- KHAI BÁO SỚM BIẾN TRẠNG THÁI (TRÁNH LỖI TDZ) ---
+    let failedAttempts = 0;
+    let lockUntil = 0;
+    let isAuthenticated = false;
+    let sessionCheckInterval = null;
+
+    let client = null;
+    let isPaused = false;
+    let logs = [];
+    let subscribedTopics = JSON.parse(localStorage.getItem('mqtt_topics_v3')) || ['esp32c/#', 'esp32dev/#'];
+    const lastSeen = { node1: 0, node2: 0, esp32dev: 0 };
+    const controlTopics = {
+      node1: 'esp32c/node1/control',
+      node2: 'esp32c/node2/control',
+      esp32dev: 'esp32dev/control'
     };
-    const storage = remember ? localStorage : sessionStorage;
-    // Xóa storage còn lại để tránh xung đột
-    localStorage.removeItem(AUTH_SESSION_KEY);
-    sessionStorage.removeItem(AUTH_SESSION_KEY);
-    storage.setItem(AUTH_SESSION_KEY, JSON.stringify(sessionData));
-  }
-  
-  // Đọc và kiểm tra phiên hợp lệ
-  function getValidSession() {
-    const raw = localStorage.getItem(AUTH_SESSION_KEY) || sessionStorage.getItem(AUTH_SESSION_KEY);
-    if (!raw) return null;
-    try {
-      const data = JSON.parse(raw);
-      if (!data.token || !data.expiresAt || Date.now() > data.expiresAt) {
+
+    const camVideo = document.getElementById('camVideo');
+    const camWsInput = document.getElementById('camWsUrl');
+    const camNote = document.getElementById('camStatusNote');
+    let camWs = null;
+    let camMs = null;
+    let camSb = null;
+    const camQueue = [];
+    let camReconnectTimer = null;
+    let camManualStop = false;
+
+    const quickNodeMeta = {
+      node1: { prefix: 'n1', name: 'ESP32-C Node 1' },
+      node2: { prefix: 'n2', name: 'ESP32-C Node 2' },
+      esp32dev: { prefix: 'dev', name: 'ESP32 Dev' }
+    };
+    let currentQuickNode = 'node1';
+
+    async function sha256Hex(plainText) {
+      const data = new TextEncoder().encode(plainText);
+      const digest = await crypto.subtle.digest('SHA-256', data);
+      return Array.from(new Uint8Array(digest))
+        .map((b) => b.toString(16).padStart(2, '0'))
+        .join('');
+    }
+
+    function getActivePasswordHash() {
+      return localStorage.getItem(AUTH_PASS_HASH_STORAGE_KEY) || AUTH_PASS_HASH;
+    }
+
+    function resetDefaultPassword() {
+      if (!isAuthenticated) return alert('Vui lòng đăng nhập trước!');
+      localStorage.removeItem(AUTH_PASS_HASH_STORAGE_KEY);
+      const msgEl = document.getElementById('changePassMsg');
+      msgEl.style.color = 'var(--green)';
+      msgEl.textContent = 'Đã khôi phục mật khẩu mặc định.';
+    }
+
+    async function handleChangePassword(ev) {
+      ev.preventDefault();
+      if (!isAuthenticated) return alert('Vui lòng đăng nhập trước!');
+
+      const oldPassEl = document.getElementById('oldPass');
+      const newPassEl = document.getElementById('newPass');
+      const confirmPassEl = document.getElementById('confirmPass');
+      const msgEl = document.getElementById('changePassMsg');
+      const btnEl = document.getElementById('btnChangePass');
+
+      const oldPass = oldPassEl.value;
+      const newPass = newPassEl.value;
+      const confirmPass = confirmPassEl.value;
+
+      msgEl.style.color = 'var(--red)';
+
+      if (newPass.length < 6) {
+        msgEl.textContent = 'Mật khẩu mới phải có ít nhất 6 ký tự.';
+        return;
+      }
+      if (newPass !== confirmPass) {
+        msgEl.textContent = 'Mật khẩu mới và nhập lại mật khẩu không khớp.';
+        return;
+      }
+      if (oldPass === newPass) {
+        msgEl.textContent = 'Mật khẩu mới phải khác mật khẩu hiện tại.';
+        return;
+      }
+
+      btnEl.disabled = true;
+      msgEl.style.color = 'var(--muted)';
+      msgEl.textContent = 'Đang cập nhật mật khẩu...';
+
+      try {
+        const oldHash = await sha256Hex(oldPass);
+        const activeHash = getActivePasswordHash();
+
+        if (oldHash !== activeHash) {
+          msgEl.style.color = 'var(--red)';
+          msgEl.textContent = 'Mật khẩu hiện tại không chính xác.';
+          return;
+        }
+
+        const newHash = await sha256Hex(newPass);
+        localStorage.setItem(AUTH_PASS_HASH_STORAGE_KEY, newHash);
+
+        oldPassEl.value = '';
+        newPassEl.value = '';
+        confirmPassEl.value = '';
+
+        msgEl.style.color = 'var(--green)';
+        msgEl.textContent = 'Đã đổi mật khẩu và lưu hash mới vào localStorage.';
+      } finally {
+        btnEl.disabled = false;
+      }
+    }
+
+    function generateSessionToken() {
+      const arr = new Uint8Array(16);
+      crypto.getRandomValues(arr);
+      return Array.from(arr, (b) => b.toString(16).padStart(2, '0')).join('');
+    }
+
+    function clearSessionStorage() {
+      localStorage.removeItem(AUTH_SESSION_KEY);
+      sessionStorage.removeItem(AUTH_SESSION_KEY);
+    }
+
+    function saveSession(user, remember = false) {
+      const ttl = remember ? SESSION_REMEMBER_MS : SESSION_IDLE_MS;
+      const sessionData = {
+        token: generateSessionToken(),
+        user,
+        remember,
+        expiresAt: Date.now() + ttl
+      };
+      clearSessionStorage();
+      const storage = remember ? localStorage : sessionStorage;
+      storage.setItem(AUTH_SESSION_KEY, JSON.stringify(sessionData));
+    }
+
+    function getValidSession() {
+      const raw = localStorage.getItem(AUTH_SESSION_KEY) || sessionStorage.getItem(AUTH_SESSION_KEY);
+      if (!raw) return null;
+      try {
+        const data = JSON.parse(raw);
+        if (!data.token || !data.expiresAt || Date.now() > data.expiresAt) {
+          clearSessionStorage();
+          return null;
+        }
+        return data;
+      } catch (e) {
         clearSessionStorage();
         return null;
       }
-      return data;
-    } catch (e) {
-      clearSessionStorage();
-      return null;
     }
-  }
-  
-  function clearSessionStorage() {
-    localStorage.removeItem(AUTH_SESSION_KEY);
-    sessionStorage.removeItem(AUTH_SESSION_KEY);
-  }
-  
-  // Gia hạn phiên khi người dùng có thao tác (nếu không ở chế độ Remember 24h)
-  function refreshSessionActivity() {
-    if (!isAuthenticated) return;
-    const session = getValidSession();
-    if (!session) {
-      logout('Phiên làm việc đã hết hạn. Vui lòng đăng nhập lại.');
-      return;
-    }
-    if (!session.remember) {
-      session.expiresAt = Date.now() + SESSION_IDLE_MS;
-      sessionStorage.setItem(AUTH_SESSION_KEY, JSON.stringify(session));
-    }
-  }
-  
-  // Bộ đếm kiểm tra hết hạn mỗi giây
-  function startSessionWatcher() {
-    stopSessionWatcher();
-    const timerEl = document.getElementById('sessionTimer');
-    if (timerEl) timerEl.style.display = 'inline';
-  
-    sessionCheckInterval = setInterval(() => {
+
+    function refreshSessionActivity() {
+      if (!isAuthenticated) return;
       const session = getValidSession();
       if (!session) {
-        logout('Phiên làm việc đã hết hạn do không hoạt động.');
+        logout('Phiên làm việc đã hết hạn. Vui lòng đăng nhập lại.');
         return;
       }
-      const remainMs = Math.max(0, session.expiresAt - Date.now());
-      const mins = Math.floor(remainMs / 60000);
-      const secs = Math.floor((remainMs % 60000) / 1000);
-      if (timerEl) {
-        timerEl.textContent = `Phiên: ${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+      if (!session.remember) {
+        session.expiresAt = Date.now() + SESSION_IDLE_MS;
+        sessionStorage.setItem(AUTH_SESSION_KEY, JSON.stringify(session));
       }
-    }, 1000);
-  }
-  
-  function stopSessionWatcher() {
-    if (sessionCheckInterval) {
-      clearInterval(sessionCheckInterval);
-      sessionCheckInterval = null;
     }
-    const timerEl = document.getElementById('sessionTimer');
-    if (timerEl) timerEl.style.display = 'none';
-  }
 
-  async function sha256Hex(plainText) {
-    const data = new TextEncoder().encode(plainText);
-    const digest = await crypto.subtle.digest('SHA-256', data);
-    return Array.from(new Uint8Array(digest))
-      .map((b) => b.toString(16).padStart(2, '0'))
-      .join('');
-  }
+    function startSessionWatcher() {
+      stopSessionWatcher();
+      const timerEl = document.getElementById('sessionTimer');
+      if (timerEl) timerEl.style.display = 'inline';
 
-  function setControlsEnabled(enabled) {
-    ['n1-toggle', 'n2-toggle', 'dev-toggle', 'btnConnect', 'btnDisconnect', 'camWsUrl'].forEach((id) => {
-      const el = document.getElementById(id);
-      if (el) el.disabled = !enabled;
-    });
-  }
-
- async function handleLogin(ev) {
-    ev.preventDefault();
-    const errEl = document.getElementById('authError');
-    const btnEl = document.getElementById('btnLogin');
-    const now = Date.now();
-  
-    if (now < lockUntil) {
-      const sec = Math.ceil((lockUntil - now) / 1000);
-      errEl.textContent = `Sai quá nhiều lần. Thử lại sau ${sec}s.`;
-      return;
-    }
-  
-    const u = document.getElementById('loginUser').value.trim();
-    const p = document.getElementById('loginPass').value;
-    const remember = document.getElementById('rememberSession')?.checked || false;
-  
-    btnEl.disabled = true;
-    errEl.textContent = 'Đang kiểm tra...';
-  
-    try {
-      const pHash = await sha256Hex(p);
-      if (u === AUTH_USER && pHash === AUTH_PASS_HASH) {
-        failedAttempts = 0;
-        lockUntil = 0;
-        isAuthenticated = true;
-        saveSession(u, remember);
-        
-        document.getElementById('loginPass').value = '';
-        errEl.textContent = '';
-        onAuthSuccess(); // Đã bao gồm: ẩn authOverlay, mở khóa controls, chạy sessionWatcher, kết nối MQTT và bật Camera
-      } else {
-        failedAttempts += 1;
-        if (failedAttempts >= MAX_FAILS) {
-          lockUntil = Date.now() + LOCK_MS;
-          errEl.textContent = `Sai ${MAX_FAILS} lần. Khóa đăng nhập 30 giây.`;
-        } else {
-          errEl.textContent = `Sai tài khoản hoặc mật khẩu (${failedAttempts}/${MAX_FAILS}).`;
+      sessionCheckInterval = setInterval(() => {
+        const session = getValidSession();
+        if (!session) {
+          logout('Phiên làm việc đã hết hạn do không hoạt động.');
+          return;
         }
-      }
-    } finally {
-      btnEl.disabled = false;
+        const remainMs = Math.max(0, session.expiresAt - Date.now());
+        const mins = Math.floor(remainMs / 60000);
+        const secs = Math.floor((remainMs % 60000) / 1000);
+        if (timerEl) {
+          timerEl.textContent = `Phiên: ${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+        }
+      }, 1000);
     }
-  }
-  
-  function logout(reasonMsg = '') {
-    isAuthenticated = false;
-    camManualStop = true;
-    clearSessionStorage();
-    stopSessionWatcher();
-    disconnectMqtt();
-    cleanupCam(true);
-    camVideo.removeAttribute('src');
-    camNote.textContent = 'Trạng thái luồng: Đã đăng xuất.';
-    setControlsEnabled(false);
-  
-    document.getElementById('authError').textContent = reasonMsg;
-    document.getElementById('authOverlay').classList.remove('hidden');
-    document.getElementById('loginUser').focus();
-  }
-  
-  // Lắng nghe tương tác người dùng để gia hạn phiên tự động
-  ['click', 'keydown', 'mousemove', 'touchstart'].forEach(evt => {
-    document.addEventListener(evt, refreshSessionActivity, { passive: true });
-  });
-  
-  // Đồng bộ đăng xuất nếu tab khác bấm Đăng xuất
-  window.addEventListener('storage', (e) => {
-    if (e.key === AUTH_SESSION_KEY && !e.newValue && isAuthenticated) {
-      logout('Bạn đã đăng xuất ở một tab khác.');
-    }
-  });
 
-  function pushSystemLog(topic, text) {
-    if (!isPaused) {
-      logs.unshift({ time: new Date().toLocaleTimeString('vi-VN'), topic, text });
-      if (logs.length > 200) logs.pop();
+    function stopSessionWatcher() {
+      if (sessionCheckInterval) {
+        clearInterval(sessionCheckInterval);
+        sessionCheckInterval = null;
+      }
+      const timerEl = document.getElementById('sessionTimer');
+      if (timerEl) timerEl.style.display = 'none';
+    }
+
+    function setControlsEnabled(enabled) {
+      ['n1-toggle', 'n2-toggle', 'dev-toggle', 'btnConnect', 'btnDisconnect', 'camWsUrl', 'btnChangePass', 'btnResetPass'].forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) el.disabled = !enabled;
+      });
+    }
+
+    function onAuthSuccess() {
+      camManualStop = false;
+      document.getElementById('authOverlay').classList.add('hidden');
+      setControlsEnabled(true);
+      startSessionWatcher();
+
+      if (!client || !client.connected) {
+        connectMqtt();
+      }
+      startCamStream(true);
+    }
+
+    async function handleLogin(ev) {
+      ev.preventDefault();
+      const errEl = document.getElementById('authError');
+      const btnEl = document.getElementById('btnLogin');
+      const now = Date.now();
+
+      if (now < lockUntil) {
+        const sec = Math.ceil((lockUntil - now) / 1000);
+        errEl.textContent = `Sai quá nhiều lần. Thử lại sau ${sec}s.`;
+        return;
+      }
+
+      const u = document.getElementById('loginUser').value.trim();
+      const p = document.getElementById('loginPass').value;
+      const remember = document.getElementById('rememberSession')?.checked || false;
+
+      btnEl.disabled = true;
+      errEl.textContent = 'Đang kiểm tra...';
+
+      try {
+        const pHash = await sha256Hex(p);
+        if (u === AUTH_USER && pHash === getActivePasswordHash()) {
+          failedAttempts = 0;
+          lockUntil = 0;
+          isAuthenticated = true;
+          saveSession(u, remember);
+
+          document.getElementById('loginPass').value = '';
+          errEl.textContent = '';
+          onAuthSuccess();
+        } else {
+          failedAttempts += 1;
+          if (failedAttempts >= MAX_FAILS) {
+            lockUntil = Date.now() + LOCK_MS;
+            errEl.textContent = `Sai ${MAX_FAILS} lần. Khóa đăng nhập 30 giây.`;
+          } else {
+            errEl.textContent = `Sai tài khoản hoặc mật khẩu (${failedAttempts}/${MAX_FAILS}).`;
+          }
+        }
+      } finally {
+        btnEl.disabled = false;
+      }
+    }
+
+    function logout(reasonMsg = '') {
+      isAuthenticated = false;
+      camManualStop = true;
+      clearSessionStorage();
+      stopSessionWatcher();
+      disconnectMqtt();
+      cleanupCam(true);
+      camVideo.removeAttribute('src');
+      camNote.textContent = 'Trạng thái luồng: Đã đăng xuất.';
+      setControlsEnabled(false);
+
+      document.getElementById('authError').textContent = reasonMsg;
+      document.getElementById('authOverlay').classList.remove('hidden');
+      document.getElementById('loginUser').focus();
+    }
+
+    // --- GIAO DIỆN & LOG ---
+    function pushSystemLog(topic, text) {
+      if (!isPaused) {
+        logs.unshift({ time: new Date().toLocaleTimeString('vi-VN'), topic, text });
+        if (logs.length > 200) logs.pop();
+        renderLogs();
+      }
+    }
+
+    function applyTheme(theme) {
+      const isLight = theme === 'light';
+      document.body.classList.toggle('light-theme', isLight);
+      document.getElementById('themeToggle').textContent = isLight ? '🌙 Giao diện Tối' : '☀️ Giao diện Sáng';
+    }
+
+    function toggleTheme() {
+      const nextTheme = document.body.classList.contains('light-theme') ? 'dark' : 'light';
+      localStorage.setItem('mqtt_theme', nextTheme);
+      applyTheme(nextTheme);
+    }
+
+    applyTheme(localStorage.getItem('mqtt_theme') || 'dark');
+
+    // Khôi phục Broker URL, Client ID, Camera URL
+    const savedBrokerUrl = localStorage.getItem(MQTT_BROKER_STORAGE_KEY);
+    if (savedBrokerUrl) {
+      document.getElementById('brokerUrl').value = savedBrokerUrl;
+      const presetEl = document.getElementById('brokerPreset');
+      if ([...presetEl.options].some((opt) => opt.value === savedBrokerUrl)) {
+        presetEl.value = savedBrokerUrl;
+      }
+    }
+
+    let savedClientId = localStorage.getItem(MQTT_CLIENT_ID_STORAGE_KEY);
+    if (!savedClientId) {
+      savedClientId = 'WebClient-' + Math.random().toString(16).substring(2, 8);
+      localStorage.setItem(MQTT_CLIENT_ID_STORAGE_KEY, savedClientId);
+    }
+    document.getElementById('clientId').value = savedClientId;
+
+    const savedCamUrl = localStorage.getItem(CAM_WS_STORAGE_KEY);
+    if (savedCamUrl) {
+      camWsInput.value = savedCamUrl;
+    }
+    camWsInput.addEventListener('change', () => {
+      const val = camWsInput.value.trim();
+      if (val) localStorage.setItem(CAM_WS_STORAGE_KEY, val);
+    });
+
+    function regenerateClientId() {
+      const newId = 'WebClient-' + Math.random().toString(16).substring(2, 8);
+      document.getElementById('clientId').value = newId;
+      localStorage.setItem(MQTT_CLIENT_ID_STORAGE_KEY, newId);
+    }
+
+    renderTopics();
+
+    setInterval(() => {
+      const now = Date.now();
+      [
+        { key: 'node1', prefix: 'n1' },
+        { key: 'node2', prefix: 'n2' },
+        { key: 'esp32dev', prefix: 'dev' }
+      ].forEach(({ key, prefix }) => {
+        const el = document.getElementById(prefix + '-status');
+        if (lastSeen[key] && (now - lastSeen[key] < 15000)) {
+          el.textContent = 'Online';
+          el.classList.add('online');
+        } else {
+          el.textContent = 'Offline';
+          el.classList.remove('online');
+        }
+      });
+    }, 3000);
+
+    function setConnUI(connected) {
+      const badge = document.getElementById('connBadge');
+      const text = document.getElementById('connText');
+      document.getElementById('btnConnect').disabled = !isAuthenticated || connected;
+      document.getElementById('btnDisconnect').disabled = !isAuthenticated || !connected;
+      badge.classList.toggle('connected', connected);
+      text.textContent = connected ? 'Đã kết nối Broker' : 'Chưa kết nối';
+    }
+
+    function connectMqtt() {
+      if (!isAuthenticated) return alert('Vui lòng đăng nhập trước!');
+      const url = document.getElementById('brokerUrl').value.trim();
+      let clientId = document.getElementById('clientId').value.trim();
+      if (!url) return alert('Vui lòng nhập URL Broker!');
+
+      if (!clientId) {
+        clientId = 'WebClient-' + Math.random().toString(16).substring(2, 8);
+        document.getElementById('clientId').value = clientId;
+      }
+
+      localStorage.setItem(MQTT_BROKER_STORAGE_KEY, url);
+      localStorage.setItem(MQTT_CLIENT_ID_STORAGE_KEY, clientId);
+
+      if (client) {
+        try { client.end(true); } catch (_) {}
+        client = null;
+      }
+
+      document.getElementById('btnConnect').disabled = true;
+      document.getElementById('connText').textContent = 'Đang kết nối...';
+
+      client = mqtt.connect(url, {
+        clientId,
+        clean: true,
+        connectTimeout: 5000,
+        reconnectPeriod: 3000
+      });
+
+      client.on('connect', () => {
+        setConnUI(true);
+        subscribedTopics.forEach((t) => client.subscribe(t));
+        pushSystemLog('system/mqtt', `Đã kết nối ${url} (Client ID: ${clientId})`);
+      });
+
+      client.on('message', (topic, payload) => {
+        const text = payload.toString();
+        handleNodeData(topic, text);
+        pushSystemLog(topic, text);
+      });
+
+      client.on('close', () => setConnUI(false));
+      client.on('error', (err) => {
+        console.error('MQTT Error:', err);
+        setConnUI(false);
+      });
+    }
+
+    function disconnectMqtt() {
+      if (client) { client.end(); client = null; }
+      setConnUI(false);
+    }
+
+    function handleNodeData(topic, rawText) {
+      let data;
+      try { data = JSON.parse(rawText); } catch (e) { return; }
+
+      let prefix = null;
+      let nodeKey = null;
+      if (topic.startsWith('esp32c/node1/')) {
+        prefix = 'n1'; nodeKey = 'node1';
+      } else if (topic.startsWith('esp32c/node2/')) {
+        prefix = 'n2'; nodeKey = 'node2';
+      } else if (topic.startsWith('esp32dev/')) {
+        prefix = 'dev'; nodeKey = 'esp32dev';
+        const base = topic.split('/').slice(0, -2).join('/') || 'esp32dev';
+        controlTopics.esp32dev = `${base}/control`;
+      } else {
+        return;
+      }
+
+      lastSeen[nodeKey] = Date.now();
+      const stEl = document.getElementById(prefix + '-status');
+      stEl.textContent = 'Online';
+      stEl.classList.add('online');
+
+      if (topic.endsWith('/sensor/data')) {
+        if (data.temp !== undefined) document.getElementById(prefix + '-temp').textContent = data.temp + ' °C';
+        if (data.humi !== undefined) document.getElementById(prefix + '-humi').textContent = data.humi + ' %';
+        if (data.air_quality !== undefined) {
+          const airEl = document.getElementById(prefix + '-air');
+          const pct = Number(data.air_quality);
+          let label = 'Tốt';
+          airEl.className = 'metric-val air-good';
+          if (pct > 60) { label = 'Ô nhiễm'; airEl.className = 'metric-val air-bad'; }
+          else if (pct > 35) { label = 'Trung bình'; airEl.className = 'metric-val air-mid'; }
+          airEl.textContent = `${pct}% (${label})`;
+        }
+        if (data.mq135_raw !== undefined) {
+          document.getElementById(prefix + '-raw').textContent = `ADC: ${data.mq135_raw} / 4095`;
+        }
+        document.getElementById(prefix + '-time').textContent = 'Cập nhật: ' + new Date().toLocaleTimeString('vi-VN');
+        const rssi = data.wifi_rssi !== undefined ? data.wifi_rssi : '--';
+        const up = data.uptime_s !== undefined ? data.uptime_s : '--';
+        document.getElementById(prefix + '-meta').textContent = `WiFi: ${rssi} dBm | Uptime: ${up}s`;
+      }
+
+      if (topic.endsWith('/status') && data.led !== undefined) {
+        updateLedUI(prefix, Number(data.led) === 1);
+      }
+    }
+
+    function updateLedUI(prefix, isOn) {
+      document.getElementById(prefix + '-toggle').checked = isOn;
+      document.getElementById(prefix + '-led-text').textContent = isOn ? 'ĐANG BẬT' : 'TẮT';
+      document.getElementById(prefix + '-bulb').classList.toggle('on', isOn);
+    }
+
+    function toggleLed(nodeKey, checked) {
+      sendLedCmd(nodeKey, checked ? 1 : 0);
+    }
+
+    function sendLedCmd(nodeKey, val) {
+      if (!isAuthenticated) return alert('Vui lòng đăng nhập trước!');
+      if (!client || !client.connected) return alert('Bạn chưa kết nối MQTT Broker!');
+      client.publish(controlTopics[nodeKey], JSON.stringify({ led: val }));
+    }
+
+    function addTopic() {
+      if (!isAuthenticated) return alert('Vui lòng đăng nhập trước!');
+      const input = document.getElementById('subTopicInput');
+      const topic = input.value.trim();
+      if (!topic || subscribedTopics.includes(topic)) return;
+      subscribedTopics.push(topic);
+      localStorage.setItem('mqtt_topics_v3', JSON.stringify(subscribedTopics));
+      if (client && client.connected) client.subscribe(topic);
+      input.value = '';
+      renderTopics();
+    }
+
+    function removeTopic(topic) {
+      if (!isAuthenticated) return alert('Vui lòng đăng nhập trước!');
+      subscribedTopics = subscribedTopics.filter((t) => t !== topic);
+      localStorage.setItem('mqtt_topics_v3', JSON.stringify(subscribedTopics));
+      if (client && client.connected) client.unsubscribe(topic);
+      renderTopics();
+    }
+
+    function renderTopics() {
+      const box = document.getElementById('topicList');
+      box.innerHTML = subscribedTopics.map((t) =>
+        `<span class="topic-tag">${t}<button onclick="removeTopic('${t}')">×</button></span>`
+      ).join('');
+    }
+
+    function publishCustom() {
+      if (!isAuthenticated) return alert('Vui lòng đăng nhập trước!');
+      if (!client || !client.connected) return alert('Chưa kết nối MQTT Broker!');
+      const topic = document.getElementById('pubTopic').value.trim();
+      const payload = document.getElementById('pubPayload').value;
+      if (!topic) return;
+      client.publish(topic, payload);
+    }
+
+    function togglePause() {
+      isPaused = !isPaused;
+      document.getElementById('btnPause').textContent = isPaused ? 'Tiếp tục' : 'Tạm dừng';
+    }
+
+    function clearLogs() {
+      logs = [];
       renderLogs();
     }
-  }
 
-  function applyTheme(theme) {
-    const isLight = theme === 'light';
-    document.body.classList.toggle('light-theme', isLight);
-    document.getElementById('themeToggle').textContent = isLight ? '🌙 Giao diện Tối' : '☀️ Giao diện Sáng';
-  }
-
-  function toggleTheme() {
-    const nextTheme = document.body.classList.contains('light-theme') ? 'dark' : 'light';
-    localStorage.setItem('mqtt_theme', nextTheme);
-    applyTheme(nextTheme);
-  }
-
-  applyTheme(localStorage.getItem('mqtt_theme') || 'dark');
-  const MQTT_BROKER_STORAGE_KEY = 'mqtt_broker_url_v1';
-  const MQTT_CLIENT_ID_STORAGE_KEY = 'mqtt_client_id_v1';
-  
-  // 1. Khôi phục Broker URL đã lưu (nếu có)
-  const savedBrokerUrl = localStorage.getItem(MQTT_BROKER_STORAGE_KEY);
-  if (savedBrokerUrl) {
-    document.getElementById('brokerUrl').value = savedBrokerUrl;
-    const presetEl = document.getElementById('brokerPreset');
-    if ([...presetEl.options].some(opt => opt.value === savedBrokerUrl)) {
-      presetEl.value = savedBrokerUrl;
-    }
-  }
-  
-  // 2. Khôi phục Client ID đã lưu (nếu chưa có thì tạo ngẫu nhiên 1 lần rồi lưu lại)
-  let savedClientId = localStorage.getItem(MQTT_CLIENT_ID_STORAGE_KEY);
-  if (!savedClientId) {
-    savedClientId = 'WebClient-' + Math.random().toString(16).substring(2, 8);
-    localStorage.setItem(MQTT_CLIENT_ID_STORAGE_KEY, savedClientId);
-  }
-  document.getElementById('clientId').value = savedClientId;
-
-  renderTopics();
-
-  setInterval(() => {
-    const now = Date.now();
-    [
-      { key: 'node1', prefix: 'n1' },
-      { key: 'node2', prefix: 'n2' },
-      { key: 'esp32dev', prefix: 'dev' }
-    ].forEach(({ key, prefix }) => {
-      const el = document.getElementById(prefix + '-status');
-      if (lastSeen[key] && (now - lastSeen[key] < 15000)) {
-        el.textContent = 'Online';
-        el.classList.add('online');
-      } else {
-        el.textContent = 'Offline';
-        el.classList.remove('online');
-      }
-    });
-  }, 3000);
-
-  function setConnUI(connected) {
-    const badge = document.getElementById('connBadge');
-    const text = document.getElementById('connText');
-    document.getElementById('btnConnect').disabled = !isAuthenticated || connected;
-    document.getElementById('btnDisconnect').disabled = !isAuthenticated || !connected;
-    badge.classList.toggle('connected', connected);
-    text.textContent = connected ? 'Đã kết nối Broker' : 'Chưa kết nối';
-  }
-
-  function onAuthSuccess() {
-    document.getElementById('authOverlay').classList.add('hidden');
-    setControlsEnabled(true);
-    startSessionWatcher();
-  
-    if (!client || !client.connected) {
-      connectMqtt();
-    }
-  
-    startCamStream();
-  }
-
-// // Khôi phục URL Broker đã chọn trước đó (nếu có)
-// const savedBrokerUrl = localStorage.getItem(MQTT_BROKER_STORAGE_KEY);
-// if (savedBrokerUrl) {
-//   document.getElementById('brokerUrl').value = savedBrokerUrl;
-//   const presetEl = document.getElementById('brokerPreset');
-//   if ([...presetEl.options].some(opt => opt.value === savedBrokerUrl)) {
-//     presetEl.value = savedBrokerUrl;
-//   }
-// }
-
-  function regenerateClientId() {
-    const newId = 'WebClient-' + Math.random().toString(16).substring(2, 8);
-    document.getElementById('clientId').value = newId;
-    localStorage.setItem(MQTT_CLIENT_ID_STORAGE_KEY, newId);
-  }
-
-function connectMqtt() {
-    if (!isAuthenticated) return alert('Vui lòng đăng nhập trước!');
-    const url = document.getElementById('brokerUrl').value.trim();
-    let clientId = document.getElementById('clientId').value.trim();
-  
-    if (!url) return alert('Vui lòng nhập URL Broker!');
-  
-    // Nếu người dùng xóa trắng ô Client ID thì tự tạo lại mã mới
-    if (!clientId) {
-      clientId = 'WebClient-' + Math.random().toString(16).substring(2, 8);
-      document.getElementById('clientId').value = clientId;
-    }
-  
-    // Lưu cả Broker URL và Client ID vào localStorage cho lần đăng nhập/F5 sau
-    localStorage.setItem(MQTT_BROKER_STORAGE_KEY, url);
-    localStorage.setItem(MQTT_CLIENT_ID_STORAGE_KEY, clientId);
-  
-    // Đóng kết nối cũ nếu đang tồn tại để tránh mở trùng socket
-    if (client) {
-      try { client.end(true); } catch (_) {}
-      client = null;
-    }
-  
-    document.getElementById('btnConnect').disabled = true;
-    document.getElementById('connText').textContent = 'Đang kết nối...';
-  
-    client = mqtt.connect(url, {
-      clientId,
-      clean: true,
-      connectTimeout: 5000,
-      reconnectPeriod: 3000
-    });
-  
-    client.on('connect', () => {
-      setConnUI(true);
-      subscribedTopics.forEach(t => client.subscribe(t));
-      pushSystemLog('system/mqtt', `Đã kết nối ${url} (Client ID: ${clientId})`);
-    });
-  
-    client.on('message', (topic, payload) => {
-      const text = payload.toString();
-      handleNodeData(topic, text);
-      pushSystemLog(topic, text);
-    });
-  
-    client.on('close', () => setConnUI(false));
-    client.on('error', (err) => {
-      console.error('MQTT Error:', err);
-      setConnUI(false);
-    });
-  }
-
-
-  function disconnectMqtt() {
-    if (client) { client.end(); client = null; }
-    setConnUI(false);
-  }
-
-  function handleNodeData(topic, rawText) {
-    let data;
-    try { data = JSON.parse(rawText); } catch (e) { return; }
-
-    let prefix = null;
-    let nodeKey = null;
-    if (topic.startsWith('esp32c/node1/')) {
-      prefix = 'n1'; nodeKey = 'node1';
-    } else if (topic.startsWith('esp32c/node2/')) {
-      prefix = 'n2'; nodeKey = 'node2';
-    } else if (topic.startsWith('esp32dev/')) {
-      prefix = 'dev'; nodeKey = 'esp32dev';
-      const base = topic.split('/').slice(0, -2).join('/') || 'esp32dev';
-      controlTopics.esp32dev = `${base}/control`;
-    } else {
-      return;
+    function renderLogs() {
+      const kw = document.getElementById('filterInput').value.toLowerCase();
+      const filtered = logs.filter((l) => l.topic.toLowerCase().includes(kw) || l.text.toLowerCase().includes(kw));
+      document.getElementById('msgCount').textContent = filtered.length;
+      document.getElementById('logBox').innerHTML = filtered.map((l) => {
+        let formatted = l.text;
+        try { formatted = JSON.stringify(JSON.parse(l.text), null, 2); } catch (e) {}
+        return `<div class="log-item">
+          <div class="log-meta"><span class="log-topic">${l.topic}</span><span>${l.time}</span></div>
+          <div class="log-payload">${formatted}</div>
+        </div>`;
+      }).join('');
     }
 
-    lastSeen[nodeKey] = Date.now();
-    const stEl = document.getElementById(prefix + '-status');
-    stEl.textContent = 'Online';
-    stEl.classList.add('online');
+    function syncQuickNodeBar() {
+      const meta = quickNodeMeta[currentQuickNode];
+      ['node1', 'node2', 'esp32dev'].forEach((key) => {
+        const btn = document.getElementById('quick-tab-' + key);
+        if (btn) btn.className = (key === currentQuickNode) ? 'btn-primary btn-sm' : 'btn-ghost btn-sm';
+      });
 
-    if (topic.endsWith('/sensor/data')) {
-      if (data.temp !== undefined) document.getElementById(prefix + '-temp').textContent = data.temp + ' °C';
-      if (data.humi !== undefined) document.getElementById(prefix + '-humi').textContent = data.humi + ' %';
-      if (data.air_quality !== undefined) {
-        const airEl = document.getElementById(prefix + '-air');
-        const pct = Number(data.air_quality);
-        let label = 'Tốt';
-        airEl.className = 'metric-val air-good';
-        if (pct > 60) { label = 'Ô nhiễm'; airEl.className = 'metric-val air-bad'; }
-        else if (pct > 35) { label = 'Trung bình'; airEl.className = 'metric-val air-mid'; }
-        airEl.textContent = `${pct}% (${label})`;
-      }
-      if (data.mq135_raw !== undefined) {
-        document.getElementById(prefix + '-raw').textContent = `ADC: ${data.mq135_raw} / 4095`;
-      }
-      document.getElementById(prefix + '-time').textContent = 'Cập nhật: ' + new Date().toLocaleTimeString('vi-VN');
-      const rssi = data.wifi_rssi !== undefined ? data.wifi_rssi : '--';
-      const up = data.uptime_s !== undefined ? data.uptime_s : '--';
-      document.getElementById(prefix + '-meta').textContent = `WiFi: ${rssi} dBm | Uptime: ${up}s`;
+      const isOn = document.getElementById(meta.prefix + '-toggle')?.checked || false;
+      document.getElementById('quick-node-label').textContent = meta.name;
+      document.getElementById('quick-node-topic').innerHTML =
+        `Topic: <code>${controlTopics[currentQuickNode]}</code> | Trạng thái: <strong id="quick-node-state">${isOn ? 'ĐANG BẬT' : 'TẮT'}</strong>`;
     }
 
-    if (topic.endsWith('/status') && data.led !== undefined) {
-      updateLedUI(prefix, Number(data.led) === 1);
-    }
-  }
-
-  function updateLedUI(prefix, isOn) {
-    document.getElementById(prefix + '-toggle').checked = isOn;
-    document.getElementById(prefix + '-led-text').textContent = isOn ? 'ĐANG BẬT' : 'TẮT';
-    document.getElementById(prefix + '-bulb').classList.toggle('on', isOn);
-  }
-
-  function toggleLed(nodeKey, checked) {
-    sendLedCmd(nodeKey, checked ? 1 : 0);
-  }
-
-  function sendLedCmd(nodeKey, val) {
-    if (!isAuthenticated) return alert('Vui lòng đăng nhập trước!');
-    if (!client || !client.connected) return alert('Bạn chưa kết nối MQTT Broker!');
-    client.publish(controlTopics[nodeKey], JSON.stringify({ led: val }));
-  }
-
-  function addTopic() {
-    if (!isAuthenticated) return alert('Vui lòng đăng nhập trước!');
-    const input = document.getElementById('subTopicInput');
-    const topic = input.value.trim();
-    if (!topic || subscribedTopics.includes(topic)) return;
-    subscribedTopics.push(topic);
-    localStorage.setItem('mqtt_topics_v3', JSON.stringify(subscribedTopics));
-    if (client && client.connected) client.subscribe(topic);
-    input.value = '';
-    renderTopics();
-  }
-
-  function removeTopic(topic) {
-    if (!isAuthenticated) return alert('Vui lòng đăng nhập trước!');
-    subscribedTopics = subscribedTopics.filter(t => t !== topic);
-    localStorage.setItem('mqtt_topics_v3', JSON.stringify(subscribedTopics));
-    if (client && client.connected) client.unsubscribe(topic);
-    renderTopics();
-  }
-
-  function renderTopics() {
-    const box = document.getElementById('topicList');
-    box.innerHTML = subscribedTopics.map(t =>
-      `<span class="topic-tag">${t} <button onclick="removeTopic('${t}')">×</button></span>`
-    ).join('');
-  }
-
-  function publishCustom() {
-    if (!isAuthenticated) return alert('Vui lòng đăng nhập trước!');
-    if (!client || !client.connected) return alert('Chưa kết nối MQTT Broker!');
-    const topic = document.getElementById('pubTopic').value.trim();
-    const payload = document.getElementById('pubPayload').value;
-    if (!topic) return;
-    client.publish(topic, payload);
-  }
-
-  function togglePause() {
-    isPaused = !isPaused;
-    document.getElementById('btnPause').textContent = isPaused ? 'Tiếp tục' : 'Tạm dừng';
-  }
-
-  function clearLogs() {
-    logs = [];
-    renderLogs();
-  }
-
-  function renderLogs() {
-    const kw = document.getElementById('filterInput').value.toLowerCase();
-    const filtered = logs.filter(l => l.topic.toLowerCase().includes(kw) || l.text.toLowerCase().includes(kw));
-    document.getElementById('msgCount').textContent = filtered.length;
-    document.getElementById('logBox').innerHTML = filtered.map(l => {
-      let formatted = l.text;
-      try { formatted = JSON.stringify(JSON.parse(l.text), null, 2); } catch (e) {}
-      return `<div class="log-item">
-        <div class="log-meta"><span class="log-topic">${l.topic}</span><span>${l.time}</span></div>
-        <div class="log-payload">${formatted}</div>
-      </div>`;
-    }).join('');
-  }
-
-  const quickNodeMeta = {
-    node1: { prefix: 'n1', name: 'ESP32-C Node 1' },
-    node2: { prefix: 'n2', name: 'ESP32-C Node 2' },
-    esp32dev: { prefix: 'dev', name: 'ESP32 Dev' }
-  };
-  let currentQuickNode = 'node1';
-
-  function syncQuickNodeBar() {
-    const meta = quickNodeMeta[currentQuickNode];
-    ['node1', 'node2', 'esp32dev'].forEach((key) => {
-      const btn = document.getElementById('quick-tab-' + key);
-      if (btn) btn.className = (key === currentQuickNode) ? 'btn-primary btn-sm' : 'btn-ghost btn-sm';
-    });
-
-    const isOn = document.getElementById(meta.prefix + '-toggle')?.checked || false;
-    document.getElementById('quick-node-label').textContent = meta.name;
-    document.getElementById('quick-node-topic').innerHTML =
-      `Topic: <code>${controlTopics[currentQuickNode]}</code> | Trạng thái: <strong id="quick-node-state">${isOn ? 'ĐANG BẬT' : 'TẮT'}</strong>`;
-  }
-
-  function selectQuickNode(nodeKey) {
-    if (!quickNodeMeta[nodeKey]) return;
-    currentQuickNode = nodeKey;
-    syncQuickNodeBar();
-  }
-
-  const _origUpdateLedUI = updateLedUI;
-  updateLedUI = function(prefix, isOn) {
-    _origUpdateLedUI(prefix, isOn);
-    const matchedKey = Object.keys(quickNodeMeta).find((k) => quickNodeMeta[k].prefix === prefix);
-    if (matchedKey === currentQuickNode) {
+    function selectQuickNode(nodeKey) {
+      if (!quickNodeMeta[nodeKey]) return;
+      currentQuickNode = nodeKey;
       syncQuickNodeBar();
     }
-  };
 
-  syncQuickNodeBar();
+    const _origUpdateLedUI = updateLedUI;
+    updateLedUI = function(prefix, isOn) {
+      _origUpdateLedUI(prefix, isOn);
+      const matchedKey = Object.keys(quickNodeMeta).find((k) => quickNodeMeta[k].prefix === prefix);
+      if (matchedKey === currentQuickNode) {
+        syncQuickNodeBar();
+      }
+    };
 
-  // --- CAMERA go2rtc MSE ---
-  const camVideo = document.getElementById('camVideo');
-  const camWsInput = document.getElementById('camWsUrl');
-  camWsInput.addEventListener('change', () => {
-    const val = camWsInput.value.trim();
-    if (val) localStorage.setItem(CAM_WS_STORAGE_KEY, val);
-  });
+    syncQuickNodeBar();
 
-  const camNote = document.getElementById('camStatusNote');
-  let camWs = null;
-  let camMs = null;
-  let camSb = null;
-  const camQueue = [];
-
-  function setCamNote(msg) {
-    camNote.textContent = 'Trạng thái luồng: ' + msg;
-    pushSystemLog('camera/cam1', msg);
-  }
-
- function setCamPreset(url) {
-    if (!isAuthenticated) return alert('Vui lòng đăng nhập trước!');
-    camWsInput.value = url;
-    localStorage.setItem(CAM_WS_STORAGE_KEY, url.trim());
-    startCamStream();
-  }
-  
-  function startCamStream(isManual = true) {
-    if (!isAuthenticated) return;
-    if (isManual) {
-      camManualStop = false;
+    // --- CAMERA go2rtc MSE + TỰ KẾT NỐI LẠI ---
+    function setCamNote(msg) {
+      camNote.textContent = 'Trạng thái luồng: ' + msg;
+      pushSystemLog('camera/cam1', msg);
     }
-    cleanupCam(true);
-  
-    const url = camWsInput.value.trim();
-    if (!url) return;
-  
-    localStorage.setItem(CAM_WS_STORAGE_KEY, url);
-  
-    if (!window.MediaSource) {
-      setCamNote('Trình duyệt không hỗ trợ MediaSource.');
-      return;
+
+    function clearCamReconnectTimer() {
+      if (camReconnectTimer) {
+        clearTimeout(camReconnectTimer);
+        camReconnectTimer = null;
+      }
     }
-  
-    setCamNote('Đang kết nối ' + url + '...');
-    camMs = new MediaSource();
-    camVideo.src = URL.createObjectURL(camMs);
-  
-    camMs.addEventListener('sourceopen', () => {
-      if (!isAuthenticated || camManualStop) return;
-  
-      camWs = new WebSocket(url);
-      camWs.binaryType = 'arraybuffer';
-  
-      camWs.onopen = () => {
-        setCamNote('Đã mở WebSocket, đang đàm phán luồng MSE...');
-        camWs.send(JSON.stringify({
-          type: 'mse',
-          value: 'video/mp4; codecs="avc1.640029"'
-        }));
-      };
-  
-      camWs.onmessage = (ev) => {
-        if (typeof ev.data === 'string') {
-          let parsed = null;
-          try { parsed = JSON.parse(ev.data); } catch (_) {}
-          if (parsed && parsed.type === 'mse' && parsed.value) {
-            try {
-              camSb = camMs.addSourceBuffer(parsed.value);
-              camSb.mode = 'segments';
-              camSb.addEventListener('updateend', drainCamQueue);
-              setCamNote('Đang phát trực tiếp (' + parsed.value + ')');
-              drainCamQueue();
-            } catch (e) {
-              setCamNote('Không khởi tạo được SourceBuffer: ' + e.message);
-            }
-          }
-          return;
-        }
-        if (ev.data instanceof ArrayBuffer) {
-          camQueue.push(ev.data);
-          drainCamQueue();
-        }
-      };
-  
-      camWs.onerror = () => {
-        if (!isAuthenticated || camManualStop) return;
-        setCamNote('Lỗi kết nối WebSocket tới go2rtc.');
-      };
-  
-      camWs.onclose = () => {
-        if (!isAuthenticated || camManualStop) {
-          setCamNote('Kết nối WebSocket camera đã đóng.');
-          return;
-        }
-        scheduleCamReconnect();
-      };
-    }, { once: true });
-  }
 
-
-  const CAM_RECONNECT_DELAY_MS = 5000; // Thử kết nối lại sau 3 giây
-  let camReconnectTimer = null;
-  let camManualStop = false; // Cờ đánh dấu ngắt chủ động (logout / dừng tay)
-  
-  function clearCamReconnectTimer() {
-    if (camReconnectTimer) {
-      clearTimeout(camReconnectTimer);
-      camReconnectTimer = null;
+    function cleanupCam(cancelReconnect = true) {
+      if (cancelReconnect) {
+        clearCamReconnectTimer();
+      }
+      if (camWs) {
+        camWs.onopen = camWs.onmessage = camWs.onerror = camWs.onclose = null;
+        try { camWs.close(); } catch (_) {}
+        camWs = null;
+      }
+      camQueue.length = 0;
+      camSb = null;
+      camMs = null;
     }
-  }
 
-  function cleanupCam(cancelReconnect = true) {
-    if (cancelReconnect) {
+    function scheduleCamReconnect() {
       clearCamReconnectTimer();
-    }
-    if (camWs) {
-      camWs.onopen = camWs.onmessage = camWs.onerror = camWs.onclose = null;
-      try { camWs.close(); } catch (_) {}
-      camWs = null;
-    }
-    camQueue.length = 0;
-    camSb = null;
-    camMs = null;
-  }
-
-  function scheduleCamReconnect() {
-    clearCamReconnectTimer();
-  
-    // Không tự kết nối lại nếu đã đăng xuất hoặc đang dừng chủ động
-    if (!isAuthenticated || camManualStop) return;
-  
-    const delaySec = Math.round(CAM_RECONNECT_DELAY_MS / 1000);
-    setCamNote(`Mất kết nối camera. Tự động thử lại sau ${delaySec}s...`);
-  
-    camReconnectTimer = setTimeout(() => {
-      camReconnectTimer = null;
       if (!isAuthenticated || camManualStop) return;
-      startCamStream(false);
-    }, CAM_RECONNECT_DELAY_MS);
-  }
 
+      const delaySec = Math.round(CAM_RECONNECT_DELAY_MS / 1000);
+      setCamNote(`Mất kết nối camera. Tự động thử lại sau ${delaySec}s...`);
 
-  function drainCamQueue() {
-    if (!camSb || camSb.updating || camQueue.length === 0) return;
-    const chunk = camQueue.shift();
-    try {
-      camSb.appendBuffer(chunk);
-    } catch (e) {
-      setCamNote('Lỗi ghi dữ liệu MSE: ' + e.message);
+      camReconnectTimer = setTimeout(() => {
+        camReconnectTimer = null;
+        if (!isAuthenticated || camManualStop) return;
+        startCamStream(false);
+      }, CAM_RECONNECT_DELAY_MS);
     }
-  }
 
-  // Khởi tạo trạng thái khóa nếu chưa đăng nhập
-  if (sessionStorage.getItem(AUTH_SESSION_KEY) === '1') {
-    isAuthenticated = true;
-    document.getElementById('authOverlay').classList.add('hidden');
-    setControlsEnabled(true);
-    startCamStream();
-  } else {
-    setControlsEnabled(false);
-    document.getElementById('loginUser').focus();
-  }
+    function setCamPreset(url) {
+      if (!isAuthenticated) return alert('Vui lòng đăng nhập trước!');
+      camWsInput.value = url;
+      localStorage.setItem(CAM_WS_STORAGE_KEY, url.trim());
+      startCamStream(true);
+    }
 
-  const CAM_WS_STORAGE_KEY = 'cam_go2rtc_ws_url_v1';
+    function drainCamQueue() {
+      if (!camSb || camSb.updating || camQueue.length === 0) return;
+      const chunk = camQueue.shift();
+      try {
+        camSb.appendBuffer(chunk);
+      } catch (e) {
+        setCamNote('Lỗi ghi dữ liệu MSE: ' + e.message);
+      }
+    }
 
-  // Khôi phục URL Camera go2rtc đã lưu (nếu có)
-  const savedCamUrl = localStorage.getItem(CAM_WS_STORAGE_KEY);
-  if (savedCamUrl) {
-    camWsInput.value = savedCamUrl;
-  }
+    function startCamStream(isManual = true) {
+      if (!isAuthenticated) return;
+      if (isManual) {
+        camManualStop = false;
+      }
+      cleanupCam(true);
 
-  // Khởi tạo kiểm tra phiên khi tải lại trang
-  const existingSession = getValidSession();
-  if (existingSession) {
-    isAuthenticated = true;
-    onAuthSuccess(); // <-- Tự động khôi phục phiên, kết nối MQTT và bật Camera
-  } else {
-    setControlsEnabled(false);
-    document.getElementById('loginUser').focus();
-  }
+      const url = camWsInput.value.trim();
+      if (!url) return;
 
-</script>
+      localStorage.setItem(CAM_WS_STORAGE_KEY, url);
+
+      if (!window.MediaSource) {
+        setCamNote('Trình duyệt không hỗ trợ MediaSource.');
+        return;
+      }
+
+      setCamNote('Đang kết nối ' + url + '...');
+      camMs = new MediaSource();
+      camVideo.src = URL.createObjectURL(camMs);
+
+      camMs.addEventListener('sourceopen', () => {
+        if (!isAuthenticated || camManualStop) return;
+
+        camWs = new WebSocket(url);
+        camWs.binaryType = 'arraybuffer';
+
+        camWs.onopen = () => {
+          setCamNote('Đã mở WebSocket, đang đàm phán luồng MSE...');
+          camWs.send(JSON.stringify({
+            type: 'mse',
+            value: 'video/mp4; codecs="avc1.640029"'
+          }));
+        };
+
+        camWs.onmessage = (ev) => {
+          if (typeof ev.data === 'string') {
+            let parsed = null;
+            try { parsed = JSON.parse(ev.data); } catch (_) {}
+            if (parsed && parsed.type === 'mse' && parsed.value) {
+              try {
+                camSb = camMs.addSourceBuffer(parsed.value);
+                camSb.mode = 'segments';
+                camSb.addEventListener('updateend', drainCamQueue);
+                setCamNote('Đang phát trực tiếp (' + parsed.value + ')');
+                drainCamQueue();
+              } catch (e) {
+                setCamNote('Không khởi tạo được SourceBuffer: ' + e.message);
+              }
+            }
+            return;
+          }
+          if (ev.data instanceof ArrayBuffer) {
+            camQueue.push(ev.data);
+            drainCamQueue();
+          }
+        };
+
+        camWs.onerror = () => {
+          if (!isAuthenticated || camManualStop) return;
+          setCamNote('Lỗi kết nối WebSocket tới go2rtc.');
+        };
+
+        camWs.onclose = () => {
+          if (!isAuthenticated || camManualStop) {
+            setCamNote('Kết nối WebSocket camera đã đóng.');
+            return;
+          }
+          scheduleCamReconnect();
+        };
+      }, { once: true });
+    }
+
+    // Lắng nghe tương tác người dùng & đồng bộ đa tab
+    ['click', 'keydown', 'mousemove', 'touchstart'].forEach((evt) => {
+      document.addEventListener(evt, refreshSessionActivity, { passive: true });
+    });
+
+    window.addEventListener('storage', (e) => {
+      if (e.key === AUTH_SESSION_KEY && !e.newValue && isAuthenticated) {
+        logout('Bạn đã đăng xuất ở một tab khác.');
+      }
+    });
+
+    // Khởi tạo kiểm tra phiên ở cuối script khi mọi biến & hàm đã sẵn sàng
+    const existingSession = getValidSession();
+    if (existingSession) {
+      isAuthenticated = true;
+      onAuthSuccess();
+    } else {
+      setControlsEnabled(false);
+      document.getElementById('loginUser').focus();
+    }
+  </script>
 </body>
 </html>
