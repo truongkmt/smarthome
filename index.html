@@ -245,21 +245,27 @@
     <input type="password" id="loginPass" autocomplete="current-password" required />
     <div id="authError" class="auth-err"></div>
     <button type="submit" id="btnLogin" class="btn-primary" style="width:100%">Đăng nhập</button>
+    <label style="display:flex; align-items:center; gap:8px; margin-bottom:12px; cursor:pointer;">
+      <input type="checkbox" id="rememberSession" style="width:auto; margin:0;" />
+      <span>Ghi nhớ phiên làm việc (24 giờ)</span>
+    </label>
   </form>
 </div>
 
 <div class="container">
   <header>
-    <h1>MQTT Live Monitor & ESP32 Nodes + Camera</h1>
-    <div class="header-actions">
-      <button id="themeToggle" class="theme-btn" onclick="toggleTheme()">☀️ Giao diện Sáng</button>
-      <div id="connBadge" class="status-badge">
-        <span class="dot"></span>
-        <span id="connText">Chưa kết nối</span>
-      </div>
-      <button type="button" class="btn-ghost btn-sm" onclick="logout()">Đăng xuất</button>
+  <h1>MQTT Live Monitor & ESP32 Nodes + Camera</h1>
+  <div class="header-actions">
+    <button id="themeToggle" class="theme-btn" onclick="toggleTheme()">☀️ Giao diện Sáng</button>
+    <div id="connBadge" class="status-badge">
+      <span class="dot"></span>
+      <span id="connText">Chưa kết nối</span>
     </div>
-  </header>
+    <!-- THÊM HIỂN THỊ THỜI GIAN PHIÊN -->
+    <span id="sessionTimer" style="font-size:0.8rem; color:var(--muted); display:none;">Phiên: --:--</span>
+    <button type="button" class="btn-ghost btn-sm" onclick="logout()">Đăng xuất</button>
+  </div>
+</header>
 
   <!-- THANH CHỌN NHANH NODE ĐIỀU KHIỂN LED -->
   <div class="card" style="margin-bottom: 16px;">
@@ -288,12 +294,12 @@
     <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:10px;">
       <h2 style="margin-bottom:0;">Camera IP (go2rtc - cam1)</h2>
       <div class="btn-row">
-        <button type="button" class="btn-ghost btn-sm" onclick="setCamPreset('wss://integration-secret-consist-peak.trycloudflare.com/api/ws?src=cam1')">Tunnel WSS</button>
+        <button type="button" class="btn-ghost btn-sm" onclick="setCamPreset('wss://pursue-seattle-sharing-klein.trycloudflare.com/api/ws?src=cam1')">Tunnel WSS</button>
         <button type="button" class="btn-ghost btn-sm" onclick="setCamPreset('ws://127.0.0.1:1984/api/ws?src=cam1')">Local 127.0.0.1</button>
         <button type="button" class="btn-primary btn-sm" onclick="startCamStream()">Kết nối lại Camera</button>
       </div>
     </div>
-    <input type="text" id="camWsUrl" value="wss://integration-secret-consist-peak.trycloudflare.com/api/ws?src=cam1" style="margin-bottom:0;" />
+    <input type="text" id="camWsUrl" value="wss://pursue-seattle-sharing-klein.trycloudflare.com/api/ws?src=cam1" style="margin-bottom:0;" />
     <div class="cam-wrap">
       <video id="camVideo" autoplay muted playsinline controls></video>
     </div>
@@ -482,18 +488,111 @@
 </div>
 
 <script>
-  // --- CẤU HÌNH ĐĂNG NHẬP ---
-  // Mặc định: user = admin, pass = 123456 (SHA-256)
+  // --- CẤU HÌNH ĐĂNG NHẬP & PHIÊN LÀM VIỆC (SESSION) ---
+  // Mặc định: user = admin, pass = 123 (SHA-256)
   // Đổi mật khẩu: chạy sha256Hex("mat_khau_moi") trong Console rồi thay vào AUTH_PASS_HASH
   const AUTH_USER = 'admin';
   const AUTH_PASS_HASH = '90a0681324da342f44134e7f553dfb5c2f8cb8f36323b9cb5485248c144a4091';
-  const AUTH_SESSION_KEY = 'smarthome_auth_ok_v1';
+  const AUTH_SESSION_KEY = 'smarthome_session_v2';
+  
+  const SESSION_IDLE_MS = 30 * 60 * 1000;      // Tự đăng xuất nếu không thao tác sau 30 phút
+  const SESSION_REMEMBER_MS = 24 * 60 * 60 * 1000; // Phiên "Ghi nhớ" tối đa 24 giờ
   const MAX_FAILS = 5;
   const LOCK_MS = 30000;
-
+  
   let failedAttempts = 0;
   let lockUntil = 0;
   let isAuthenticated = false;
+  let sessionCheckInterval = null;
+  
+  // Tạo mã ngẫu nhiên cho phiên làm việc
+  function generateSessionToken() {
+    const arr = new Uint8Array(16);
+    crypto.getRandomValues(arr);
+    return Array.from(arr, b => b.toString(16).padStart(2, '0')).join('');
+  }
+  
+  // Lưu thông tin phiên (JSON gồm token, user, thời điểm hết hạn)
+  function saveSession(user, remember = false) {
+    const ttl = remember ? SESSION_REMEMBER_MS : SESSION_IDLE_MS;
+    const sessionData = {
+      token: generateSessionToken(),
+      user: user,
+      remember: remember,
+      expiresAt: Date.now() + ttl
+    };
+    const storage = remember ? localStorage : sessionStorage;
+    // Xóa storage còn lại để tránh xung đột
+    localStorage.removeItem(AUTH_SESSION_KEY);
+    sessionStorage.removeItem(AUTH_SESSION_KEY);
+    storage.setItem(AUTH_SESSION_KEY, JSON.stringify(sessionData));
+  }
+  
+  // Đọc và kiểm tra phiên hợp lệ
+  function getValidSession() {
+    const raw = localStorage.getItem(AUTH_SESSION_KEY) || sessionStorage.getItem(AUTH_SESSION_KEY);
+    if (!raw) return null;
+    try {
+      const data = JSON.parse(raw);
+      if (!data.token || !data.expiresAt || Date.now() > data.expiresAt) {
+        clearSessionStorage();
+        return null;
+      }
+      return data;
+    } catch (e) {
+      clearSessionStorage();
+      return null;
+    }
+  }
+  
+  function clearSessionStorage() {
+    localStorage.removeItem(AUTH_SESSION_KEY);
+    sessionStorage.removeItem(AUTH_SESSION_KEY);
+  }
+  
+  // Gia hạn phiên khi người dùng có thao tác (nếu không ở chế độ Remember 24h)
+  function refreshSessionActivity() {
+    if (!isAuthenticated) return;
+    const session = getValidSession();
+    if (!session) {
+      logout('Phiên làm việc đã hết hạn. Vui lòng đăng nhập lại.');
+      return;
+    }
+    if (!session.remember) {
+      session.expiresAt = Date.now() + SESSION_IDLE_MS;
+      sessionStorage.setItem(AUTH_SESSION_KEY, JSON.stringify(session));
+    }
+  }
+  
+  // Bộ đếm kiểm tra hết hạn mỗi giây
+  function startSessionWatcher() {
+    stopSessionWatcher();
+    const timerEl = document.getElementById('sessionTimer');
+    if (timerEl) timerEl.style.display = 'inline';
+  
+    sessionCheckInterval = setInterval(() => {
+      const session = getValidSession();
+      if (!session) {
+        logout('Phiên làm việc đã hết hạn do không hoạt động.');
+        return;
+      }
+      const remainMs = Math.max(0, session.expiresAt - Date.now());
+      const mins = Math.floor(remainMs / 60000);
+      const secs = Math.floor((remainMs % 60000) / 1000);
+      if (timerEl) {
+        timerEl.textContent = `Phiên: ${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+      }
+    }, 1000);
+  }
+  
+  function stopSessionWatcher() {
+    if (sessionCheckInterval) {
+      clearInterval(sessionCheckInterval);
+      sessionCheckInterval = null;
+    }
+    const timerEl = document.getElementById('sessionTimer');
+    if (timerEl) timerEl.style.display = 'none';
+  }
 
   async function sha256Hex(plainText) {
     const data = new TextEncoder().encode(plainText);
@@ -510,36 +609,36 @@
     });
   }
 
-  async function handleLogin(ev) {
+ async function handleLogin(ev) {
     ev.preventDefault();
     const errEl = document.getElementById('authError');
     const btnEl = document.getElementById('btnLogin');
     const now = Date.now();
-
+  
     if (now < lockUntil) {
       const sec = Math.ceil((lockUntil - now) / 1000);
       errEl.textContent = `Sai quá nhiều lần. Thử lại sau ${sec}s.`;
       return;
     }
-
+  
     const u = document.getElementById('loginUser').value.trim();
     const p = document.getElementById('loginPass').value;
-
+    const remember = document.getElementById('rememberSession')?.checked || false;
+  
     btnEl.disabled = true;
     errEl.textContent = 'Đang kiểm tra...';
-
+  
     try {
       const pHash = await sha256Hex(p);
       if (u === AUTH_USER && pHash === AUTH_PASS_HASH) {
         failedAttempts = 0;
         lockUntil = 0;
         isAuthenticated = true;
-        sessionStorage.setItem(AUTH_SESSION_KEY, '1');
+        saveSession(u, remember);
+        
         document.getElementById('loginPass').value = '';
         errEl.textContent = '';
-        document.getElementById('authOverlay').classList.add('hidden');
-        setControlsEnabled(true);
-        startCamStream();
+        onAuthSuccess(); // Đã bao gồm: ẩn authOverlay, mở khóa controls, chạy sessionWatcher, kết nối MQTT và bật Camera
       } else {
         failedAttempts += 1;
         if (failedAttempts >= MAX_FAILS) {
@@ -553,20 +652,44 @@
       btnEl.disabled = false;
     }
   }
-
-  function logout() {
+  
+  function logout(reasonMsg = '') {
     isAuthenticated = false;
-    sessionStorage.removeItem(AUTH_SESSION_KEY);
+    clearSessionStorage();
+    stopSessionWatcher();
     disconnectMqtt();
     cleanupCam();
     camVideo.removeAttribute('src');
     camNote.textContent = 'Trạng thái luồng: Đã đăng xuất.';
     setControlsEnabled(false);
-    document.getElementById('authError').textContent = '';
+  
+    document.getElementById('authError').textContent = reasonMsg;
     document.getElementById('authOverlay').classList.remove('hidden');
     document.getElementById('loginUser').focus();
   }
-
+  
+  // Lắng nghe tương tác người dùng để gia hạn phiên tự động
+  ['click', 'keydown', 'mousemove', 'touchstart'].forEach(evt => {
+    document.addEventListener(evt, refreshSessionActivity, { passive: true });
+  });
+  
+  // Đồng bộ đăng xuất nếu tab khác bấm Đăng xuất
+  window.addEventListener('storage', (e) => {
+    if (e.key === AUTH_SESSION_KEY && !e.newValue && isAuthenticated) {
+      logout('Bạn đã đăng xuất ở một tab khác.');
+    }
+  });
+  
+  // Khởi tạo kiểm tra phiên khi tải lại trang
+  const existingSession = getValidSession();
+  if (existingSession) {
+    isAuthenticated = true;
+    onAuthSuccess(); // <-- Tự động khôi phục phiên, kết nối MQTT và bật Camera
+  } else {
+    setControlsEnabled(false);
+    document.getElementById('loginUser').focus();
+  }
+  
   // --- MQTT & DASHBOARD ---
   let client = null;
   let isPaused = false;
@@ -630,28 +753,73 @@
     text.textContent = connected ? 'Đã kết nối Broker' : 'Chưa kết nối';
   }
 
-  function connectMqtt() {
+  function onAuthSuccess() {
+    document.getElementById('authOverlay').classList.add('hidden');
+    setControlsEnabled(true);
+    startSessionWatcher();
+    
+    // Tự động kết nối MQTT Broker nếu chưa kết nối
+    if (!client || !client.connected) {
+      connectMqtt();
+    }
+    
+    startCamStream();
+  }
+
+  const MQTT_BROKER_STORAGE_KEY = 'mqtt_broker_url_v1';
+
+// Khôi phục URL Broker đã chọn trước đó (nếu có)
+const savedBrokerUrl = localStorage.getItem(MQTT_BROKER_STORAGE_KEY);
+if (savedBrokerUrl) {
+  document.getElementById('brokerUrl').value = savedBrokerUrl;
+  const presetEl = document.getElementById('brokerPreset');
+  if ([...presetEl.options].some(opt => opt.value === savedBrokerUrl)) {
+    presetEl.value = savedBrokerUrl;
+  }
+}
+
+function connectMqtt() {
     if (!isAuthenticated) return alert('Vui lòng đăng nhập trước!');
     const url = document.getElementById('brokerUrl').value.trim();
     const clientId = document.getElementById('clientId').value.trim();
     if (!url) return alert('Vui lòng nhập URL Broker!');
-
+  
+    // Lưu lại URL Broker vừa dùng
+    localStorage.setItem(MQTT_BROKER_STORAGE_KEY, url);
+  
+    // Đóng kết nối cũ nếu đang tồn tại để tránh mở nhiều socket song song
+    if (client) {
+      try { client.end(true); } catch (_) {}
+      client = null;
+    }
+  
+    document.getElementById('btnConnect').disabled = true;
     document.getElementById('connText').textContent = 'Đang kết nối...';
-    client = mqtt.connect(url, { clientId, clean: true, connectTimeout: 5000, reconnectPeriod: 3000 });
-
+  
+    client = mqtt.connect(url, {
+      clientId,
+      clean: true,
+      connectTimeout: 5000,
+      reconnectPeriod: 3000
+    });
+  
     client.on('connect', () => {
       setConnUI(true);
       subscribedTopics.forEach(t => client.subscribe(t));
+      pushSystemLog('system/mqtt', `Đã tự động kết nối tới ${url}`);
     });
-
+  
     client.on('message', (topic, payload) => {
       const text = payload.toString();
       handleNodeData(topic, text);
       pushSystemLog(topic, text);
     });
-
+  
     client.on('close', () => setConnUI(false));
-    client.on('error', (err) => console.error('MQTT Error:', err));
+    client.on('error', (err) => {
+      console.error('MQTT Error:', err);
+      setConnUI(false);
+    });
   }
 
   function disconnectMqtt() {
