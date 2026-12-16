@@ -728,25 +728,25 @@
 
   applyTheme(localStorage.getItem('mqtt_theme') || 'dark');
   const MQTT_BROKER_STORAGE_KEY = 'mqtt_broker_url_v1';
-const MQTT_CLIENT_ID_STORAGE_KEY = 'mqtt_client_id_v1';
-
-// 1. Khôi phục Broker URL đã lưu (nếu có)
-const savedBrokerUrl = localStorage.getItem(MQTT_BROKER_STORAGE_KEY);
-if (savedBrokerUrl) {
-  document.getElementById('brokerUrl').value = savedBrokerUrl;
-  const presetEl = document.getElementById('brokerPreset');
-  if ([...presetEl.options].some(opt => opt.value === savedBrokerUrl)) {
-    presetEl.value = savedBrokerUrl;
+  const MQTT_CLIENT_ID_STORAGE_KEY = 'mqtt_client_id_v1';
+  
+  // 1. Khôi phục Broker URL đã lưu (nếu có)
+  const savedBrokerUrl = localStorage.getItem(MQTT_BROKER_STORAGE_KEY);
+  if (savedBrokerUrl) {
+    document.getElementById('brokerUrl').value = savedBrokerUrl;
+    const presetEl = document.getElementById('brokerPreset');
+    if ([...presetEl.options].some(opt => opt.value === savedBrokerUrl)) {
+      presetEl.value = savedBrokerUrl;
+    }
   }
-}
-
-// 2. Khôi phục Client ID đã lưu (nếu chưa có thì tạo ngẫu nhiên 1 lần rồi lưu lại)
-let savedClientId = localStorage.getItem(MQTT_CLIENT_ID_STORAGE_KEY);
-if (!savedClientId) {
-  savedClientId = 'WebClient-' + Math.random().toString(16).substring(2, 8);
-  localStorage.setItem(MQTT_CLIENT_ID_STORAGE_KEY, savedClientId);
-}
-document.getElementById('clientId').value = savedClientId;
+  
+  // 2. Khôi phục Client ID đã lưu (nếu chưa có thì tạo ngẫu nhiên 1 lần rồi lưu lại)
+  let savedClientId = localStorage.getItem(MQTT_CLIENT_ID_STORAGE_KEY);
+  if (!savedClientId) {
+    savedClientId = 'WebClient-' + Math.random().toString(16).substring(2, 8);
+    localStorage.setItem(MQTT_CLIENT_ID_STORAGE_KEY, savedClientId);
+  }
+  document.getElementById('clientId').value = savedClientId;
 
   renderTopics();
 
@@ -789,15 +789,15 @@ document.getElementById('clientId').value = savedClientId;
     startCamStream();
   }
 
-// Khôi phục URL Broker đã chọn trước đó (nếu có)
-const savedBrokerUrl = localStorage.getItem(MQTT_BROKER_STORAGE_KEY);
-if (savedBrokerUrl) {
-  document.getElementById('brokerUrl').value = savedBrokerUrl;
-  const presetEl = document.getElementById('brokerPreset');
-  if ([...presetEl.options].some(opt => opt.value === savedBrokerUrl)) {
-    presetEl.value = savedBrokerUrl;
-  }
-}
+// // Khôi phục URL Broker đã chọn trước đó (nếu có)
+// const savedBrokerUrl = localStorage.getItem(MQTT_BROKER_STORAGE_KEY);
+// if (savedBrokerUrl) {
+//   document.getElementById('brokerUrl').value = savedBrokerUrl;
+//   const presetEl = document.getElementById('brokerPreset');
+//   if ([...presetEl.options].some(opt => opt.value === savedBrokerUrl)) {
+//     presetEl.value = savedBrokerUrl;
+//   }
+// }
 
   function regenerateClientId() {
     const newId = 'WebClient-' + Math.random().toString(16).substring(2, 8);
