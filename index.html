@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>MQTT Live Monitor & ESP32 Dual Node + Camera</title>
+  <title>MQTT & ESP32 + Camera</title>
   <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
   <style>
     :root {
@@ -507,6 +507,18 @@
   let lockUntil = 0;
   let isAuthenticated = false;
   let sessionCheckInterval = null;
+
+  // --- MQTT & DASHBOARD ---
+  let client = null;
+  let isPaused = false;
+  let logs = [];
+  let subscribedTopics = JSON.parse(localStorage.getItem('mqtt_topics_v3')) || ['esp32c/#', 'esp32dev/#'];
+  const lastSeen = { node1: 0, node2: 0, esp32dev: 0 };
+  const controlTopics = {
+    node1: 'esp32c/node1/control',
+    node2: 'esp32c/node2/control',
+    esp32dev: 'esp32dev/control'
+  };
   
   // Tạo mã ngẫu nhiên cho phiên làm việc
   function generateSessionToken() {
@@ -683,28 +695,6 @@
       logout('Bạn đã đăng xuất ở một tab khác.');
     }
   });
-  
-  // Khởi tạo kiểm tra phiên khi tải lại trang
-  const existingSession = getValidSession();
-  if (existingSession) {
-    isAuthenticated = true;
-    onAuthSuccess(); // <-- Tự động khôi phục phiên, kết nối MQTT và bật Camera
-  } else {
-    setControlsEnabled(false);
-    document.getElementById('loginUser').focus();
-  }
-  
-  // --- MQTT & DASHBOARD ---
-  let client = null;
-  let isPaused = false;
-  let logs = [];
-  let subscribedTopics = JSON.parse(localStorage.getItem('mqtt_topics_v3')) || ['esp32c/#', 'esp32dev/#'];
-  const lastSeen = { node1: 0, node2: 0, esp32dev: 0 };
-  const controlTopics = {
-    node1: 'esp32c/node1/control',
-    node2: 'esp32c/node2/control',
-    esp32dev: 'esp32dev/control'
-  };
 
   function pushSystemLog(topic, text) {
     if (!isPaused) {
@@ -1194,6 +1184,16 @@ function connectMqtt() {
   const savedCamUrl = localStorage.getItem(CAM_WS_STORAGE_KEY);
   if (savedCamUrl) {
     camWsInput.value = savedCamUrl;
+  }
+
+  // Khởi tạo kiểm tra phiên khi tải lại trang
+  const existingSession = getValidSession();
+  if (existingSession) {
+    isAuthenticated = true;
+    onAuthSuccess(); // <-- Tự động khôi phục phiên, kết nối MQTT và bật Camera
+  } else {
+    setControlsEnabled(false);
+    document.getElementById('loginUser').focus();
   }
 
 </script>
