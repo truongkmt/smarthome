@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+html_content = """<!DOCTYPE html>
 <html lang="vi">
 <head>
   <meta charset="UTF-8" />
@@ -288,14 +288,17 @@
       </div>
     </div>
 
-    <!-- CAMERA IP (go2rtc cam1) -->
+    <!-- CAMERA IP (go2rtc cam1, cam2, cam3) -->
     <section class="card" style="margin-bottom: 18px;">
       <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:10px;">
-        <h2 style="margin-bottom:0;">Camera IP (go2rtc - cam1)</h2>
+        <h2 style="margin-bottom:0;">Camera IP (go2rtc - <span id="activeCamLabel">cam1</span>)</h2>
         <div class="btn-row">
-          <button type="button" class="btn-ghost btn-sm" onclick="setCamPreset('wss://integration-secret-consist-peak.trycloudflare.com/api/ws?src=cam1')">Tunnel WSS</button>
-          <button type="button" class="btn-ghost btn-sm" onclick="setCamPreset('ws://127.0.0.1:1984/api/ws?src=cam1')">Local 127.0.0.1</button>
-          <button type="button" class="btn-primary btn-sm" onclick="startCamStream(true)">Kết nối lại Camera</button>
+          <button type="button" id="cam-tab-cam1" class="btn-primary btn-sm" onclick="switchCamStream('cam1')">Cam 1</button>
+          <button type="button" id="cam-tab-cam2" class="btn-ghost btn-sm" onclick="switchCamStream('cam2')">Cam 2</button>
+          <button type="button" id="cam-tab-cam3" class="btn-ghost btn-sm" onclick="switchCamStream('cam3')">Cam 3</button>
+          <button type="button" class="btn-ghost btn-sm" onclick="setCamBasePreset('wss://integration-secret-consist-peak.trycloudflare.com/api/ws')">Tunnel WSS</button>
+          <button type="button" class="btn-ghost btn-sm" onclick="setCamBasePreset('ws://127.0.0.1:1984/api/ws')">Local 127.0.0.1</button>
+          <button type="button" class="btn-primary btn-sm" onclick="startCamStream(true)">Kết nối lại</button>
         </div>
       </div>
       <input type="text" id="camWsUrl" value="wss://integration-secret-consist-peak.trycloudflare.com/api/ws?src=cam1" style="margin-bottom:0;" />
@@ -324,7 +327,7 @@
           <div class="metric-box">
             <div class="metric-label">Độ ẩm (DHT20)</div>
             <div id="n1-humi" class="metric-val humi-color">-- %</div>
-            <div class="metric-sub">Cảm biến I2C</div>
+            <div id="n1-sub" class="metric-sub">Cảm biến I2C</div>
           </div>
           <div class="metric-box">
             <div class="metric-label">Không khí (MQ-135)</div>
@@ -552,6 +555,7 @@
     const camQueue = [];
     let camReconnectTimer = null;
     let camManualStop = false;
+    let currentCamName = 'cam1';
 
     const quickNodeMeta = {
       node1: { prefix: 'n1', name: 'ESP32-C Node 1' },
@@ -838,13 +842,39 @@
     }
     document.getElementById('clientId').value = savedClientId;
 
+    function updateCamTabsUI(camName) {
+      currentCamName = camName;
+      const labelEl = document.getElementById('activeCamLabel');
+      if (labelEl) labelEl.textContent = camName;
+
+      ['cam1', 'cam2', 'cam3'].forEach((name) => {
+        const btn = document.getElementById('cam-tab-' + name);
+        if (btn) btn.className = (name === camName) ? 'btn-primary btn-sm' : 'btn-ghost btn-sm';
+      });
+    }
+
+    function syncCamTabFromUrl(url) {
+      const match = url.match(/[?&]src=([^&]+)/);
+      if (match) {
+        const camName = decodeURIComponent(match[1]);
+        if (['cam1', 'cam2', 'cam3'].includes(camName)) {
+          updateCamTabsUI(camName);
+        }
+      }
+    }
+
     const savedCamUrl = localStorage.getItem(CAM_WS_STORAGE_KEY);
     if (savedCamUrl) {
       camWsInput.value = savedCamUrl;
+      syncCamTabFromUrl(savedCamUrl);
     }
+
     camWsInput.addEventListener('change', () => {
       const val = camWsInput.value.trim();
-      if (val) localStorage.setItem(CAM_WS_STORAGE_KEY, val);
+      if (val) {
+        localStorage.setItem(CAM_WS_STORAGE_KEY, val);
+        syncCamTabFromUrl(val);
+      }
     });
 
     function regenerateClientId() {
@@ -1090,10 +1120,10 @@
 
     syncQuickNodeBar();
 
-    // --- CAMERA go2rtc MSE + TỰ KẾT NỐI LẠI ---
+    // --- CAMERA go2rtc MSE + CHUYỂN NHANH 3 CAM + TỰ KẾT NỐI LẠI ---
     function setCamNote(msg) {
-      camNote.textContent = 'Trạng thái luồng: ' + msg;
-      pushSystemLog('camera/cam1', msg);
+      camNote.textContent = `Trạng thái luồng (${currentCamName}): ${msg}`;
+      pushSystemLog(`camera/${currentCamName}`, msg);
     }
 
     function clearCamReconnectTimer() {
@@ -1131,10 +1161,24 @@
       }, CAM_RECONNECT_DELAY_MS);
     }
 
-    function setCamPreset(url) {
+    function switchCamStream(camName) {
       if (!isAuthenticated) return alert('Vui lòng đăng nhập trước!');
-      camWsInput.value = url;
-      localStorage.setItem(CAM_WS_STORAGE_KEY, url.trim());
+      updateCamTabsUI(camName);
+
+      const currentUrl = camWsInput.value.trim();
+      const baseUrl = currentUrl.split('?')[0] || 'ws://127.0.0.1:1984/api/ws';
+      const nextUrl = `${baseUrl}?src=${encodeURIComponent(camName)}`;
+
+      camWsInput.value = nextUrl;
+      localStorage.setItem(CAM_WS_STORAGE_KEY, nextUrl);
+      startCamStream(true);
+    }
+
+    function setCamBasePreset(baseWsUrl) {
+      if (!isAuthenticated) return alert('Vui lòng đăng nhập trước!');
+      const nextUrl = `${baseWsUrl}?src=${encodeURIComponent(currentCamName)}`;
+      camWsInput.value = nextUrl;
+      localStorage.setItem(CAM_WS_STORAGE_KEY, nextUrl);
       startCamStream(true);
     }
 
@@ -1158,6 +1202,7 @@
       const url = camWsInput.value.trim();
       if (!url) return;
 
+      syncCamTabFromUrl(url);
       localStorage.setItem(CAM_WS_STORAGE_KEY, url);
 
       if (!window.MediaSource) {
@@ -1244,3 +1289,10 @@
   </script>
 </body>
 </html>
+"""
+
+with open("index.html", "w", encoding="utf-8") as f:
+    f.write(html_content)
+
+print("Đã xuất file index.html thành công.")
+
