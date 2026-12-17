@@ -928,11 +928,25 @@
       syncCamTabFromUrl(savedCamUrl);
     }
 
-    camWsInput.addEventListener('change', () => {
+    camWsInput.addEventListener('input', () => {
       const val = camWsInput.value.trim();
       if (val) {
         localStorage.setItem(CAM_WS_STORAGE_KEY, val);
         syncCamTabFromUrl(val);
+      }
+    });
+
+    camWsInput.addEventListener('change', () => {
+      const val = camWsInput.value.trim();
+      if (!val) return;
+      localStorage.setItem(CAM_WS_STORAGE_KEY, val);
+      syncCamTabFromUrl(val);
+      if (isAuthenticated) {
+        if (isMultiCamMode) {
+          startAllMultiStreams();
+        } else {
+          startCamStream(true);
+        }
       }
     });
 
@@ -1378,7 +1392,7 @@
 
       const currentUrl = camWsInput.value.trim();
       const baseUrl = currentUrl.split('?')[0] || 'ws://127.0.0.1:1984/api/ws';
-      const nextUrl = `baseUrl?src={encodeURIComponent(camName)}`;
+      const nextUrl = `${baseUrl}?src=${encodeURIComponent(camName)}`;
 
       camWsInput.value = nextUrl;
       localStorage.setItem(CAM_WS_STORAGE_KEY, nextUrl);
@@ -1387,7 +1401,7 @@
 
     function setCamBasePreset(baseWsUrl) {
       if (!isAuthenticated) return alert('Vui lòng đăng nhập trước!');
-      const nextUrl = `baseWsUrl?src={encodeURIComponent(currentCamName)}`;
+      const nextUrl = `${baseWsUrl}?src=${encodeURIComponent(currentCamName)}`;
       camWsInput.value = nextUrl;
       localStorage.setItem(CAM_WS_STORAGE_KEY, nextUrl);
       startCamStream(true);
@@ -1501,4 +1515,6 @@
   </script>
 </body>
 </html>
+
+
 
