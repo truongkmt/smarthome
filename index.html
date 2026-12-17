@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>MQTT Live Monitor & ESP32 Dual Node + Camera</title>
+  <title>IoT Gateway</title>
   <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
   <style>
     :root {
@@ -254,7 +254,7 @@
 
   <div class="container">
     <header>
-      <h1>MQTT Live Monitor & ESP32 Nodes + Camera</h1>
+      <h1>IoT Gateway</h1>
       <div class="header-actions">
         <button id="themeToggle" class="theme-btn" onclick="toggleTheme()">☀️ Giao diện Sáng</button>
         <div id="connBadge" class="status-badge">
@@ -298,12 +298,12 @@
           <button type="button" id="cam-tab-cam3" class="btn-ghost btn-sm" onclick="switchCamStream('cam3')">Cam 3</button>
           <button type="button" id="cam-tab-cam4" class="btn-ghost btn-sm" onclick="switchCamStream('cam4')">Cam 4</button>
           <button type="button" id="cam-tab-cam5" class="btn-ghost btn-sm" onclick="switchCamStream('cam5')">Cam 5</button>
-          <button type="button" class="btn-ghost btn-sm" onclick="setCamBasePreset('wss://weeks-typically-new-tickets.trycloudflare.com/api/ws')">Tunnel WSS</button>
-          <button type="button" class="btn-ghost btn-sm" onclick="setCamBasePreset('ws://127.0.0.1:1984/api/ws')">Local 127.0.0.1</button>
+          <button type="button" class="btn-ghost btn-sm" onclick="setCamBasePreset('wss://right-transcription-monsters-farm.trycloudflare.com/api/ws')">Tunnel WSS</button>
+          <button type="button" class="btn-ghost btn-sm" onclick="setCamBasePreset('ws://127.0.0.1:1984/api/ws')">Local</button>
           <button type="button" class="btn-primary btn-sm" onclick="startCamStream(true)">Kết nối lại</button>
         </div>
       </div>
-      <input type="text" id="camWsUrl" value="wss://weeks-typically-new-tickets.trycloudflare.com/api/ws?src=cam1" style="margin-bottom:0;" />
+      <input type="text" id="camWsUrl" value="wss://right-transcription-monsters-farm.trycloudflare.com/api/ws?src=cam1" style="margin-bottom:0;" />
       <div class="cam-wrap">
         <video id="camVideo" autoplay muted playsinline controls></video>
       </div>
