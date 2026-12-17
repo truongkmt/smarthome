@@ -1269,7 +1269,7 @@
       }
       state.ms.addEventListener('sourceopen', () => {
         if (!isAuthenticated || !isMultiCamMode) return;
-        const wsUrl = `${getCamBaseWsUrl()}?src=${encodeURIComponent(camName)}`;
+        const wsUrl = getCamBaseWsUrl() + '?src=' + encodeURIComponent(camName);
         state.ws = new WebSocket(wsUrl);
         state.ws.binaryType = 'arraybuffer';
         state.ws.onopen = () => {
@@ -1318,8 +1318,16 @@
     }
 
     function startAllMultiStreams() {
-      ALL_CAMS.forEach((name) => startSingleMultiStream(name));
+      stopAllMultiStreams();
+      ALL_CAMS.forEach((name, idx) => {
+        setTimeout(() => {
+          if (isAuthenticated && isMultiCamMode) {
+            startSingleMultiStream(name);
+          }
+        }, idx * 500);
+      });
     }
+
 
     function toggleMultiCamView() {
       if (!isAuthenticated) return alert('Vui lòng đăng nhập trước!');
