@@ -230,6 +230,43 @@
       width: 100%; max-height: 480px; object-fit: contain; display: block; background: #000;
     }
     .cam-note { font-size: 0.78rem; color: var(--muted); margin-top: 8px; }
+    .cam-multi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+      gap: 12px;
+      margin-top: 10px;
+    }
+    .cam-multi-item {
+      background: #000;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .cam-multi-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 6px 10px;
+      background: var(--panel-2);
+      border-bottom: 1px solid var(--border);
+      font-size: 0.8rem;
+      gap: 6px;
+    }
+    .cam-multi-item video {
+      width: 100%;
+      height: 240px;
+      object-fit: contain;
+      display: block;
+      background: #000;
+    }
+    .cam-multi-status {
+      color: var(--muted);
+      font-size: 0.75rem;
+      margin-left: auto;
+      margin-right: 6px;
+    }
   </style>
 </head>
 <body>
@@ -298,16 +335,20 @@
           <button type="button" id="cam-tab-cam3" class="btn-ghost btn-sm" onclick="switchCamStream('cam3')">Cam 3</button>
           <button type="button" id="cam-tab-cam4" class="btn-ghost btn-sm" onclick="switchCamStream('cam4')">Cam 4</button>
           <button type="button" id="cam-tab-cam5" class="btn-ghost btn-sm" onclick="switchCamStream('cam5')">Cam 5</button>
+          <button type="button" id="btnMultiCamToggle" class="btn-ghost btn-sm" onclick="toggleMultiCamView()">Xem nhiều cam (Lưới)</button>
           <button type="button" class="btn-ghost btn-sm" onclick="setCamBasePreset('wss://right-transcription-monsters-farm.trycloudflare.com/api/ws')">Tunnel WSS</button>
           <button type="button" class="btn-ghost btn-sm" onclick="setCamBasePreset('ws://127.0.0.1:1984/api/ws')">Local</button>
           <button type="button" class="btn-primary btn-sm" onclick="startCamStream(true)">Kết nối lại</button>
         </div>
       </div>
       <input type="text" id="camWsUrl" value="wss://right-transcription-monsters-farm.trycloudflare.com/api/ws?src=cam1" style="margin-bottom:0;" />
+      <div id="camSingleView">
       <div class="cam-wrap">
         <video id="camVideo" autoplay muted playsinline controls></video>
       </div>
       <div class="cam-note" id="camStatusNote">Trạng thái luồng: Chờ đăng nhập...</div>
+      </div>
+      <div id="camMultiView" class="cam-multi-grid" style="display: none;"></div>
     </section>
 
     <section class="nodes-grid">
@@ -558,6 +599,9 @@
     let camReconnectTimer = null;
     let camManualStop = false;
     let currentCamName = 'cam1';
+    const ALL_CAMS = ['cam1', 'cam2', 'cam3', 'cam4', 'cam5'];
+    let isMultiCamMode = false;
+    const multiCamStates = {};
 
     const quickNodeMeta = {
       node1: { prefix: 'n1', name: 'ESP32-C Node 1' },
@@ -711,7 +755,7 @@
         const mins = Math.floor(remainMs / 60000);
         const secs = Math.floor((remainMs % 60000) / 1000);
         if (timerEl) {
-          timerEl.textContent = `Phiên: ${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+          timerEl.textContent = `Phiên: String(mins).padStart(2,'0'):{String(secs).padStart(2, '0')}`;
         }
       }, 1000);
     }
@@ -780,7 +824,7 @@
             lockUntil = Date.now() + LOCK_MS;
             errEl.textContent = `Sai ${MAX_FAILS} lần. Khóa đăng nhập 30 giây.`;
           } else {
-            errEl.textContent = `Sai tài khoản hoặc mật khẩu (${failedAttempts}/${MAX_FAILS}).`;
+            errEl.textContent = `Sai tài khoản hoặc mật khẩu (failedAttempts/{MAX_FAILS}).`;
           }
         }
       } finally {
@@ -790,6 +834,19 @@
 
     function logout(reasonMsg = '') {
       isAuthenticated = false;
+      if (isMultiCamMode) {
+        stopAllMultiStreams();
+        isMultiCamMode = false;
+        const btnToggle = document.getElementById('btnMultiCamToggle');
+        if (btnToggle) {
+          btnToggle.textContent = 'Xem nhiều cam (Lưới)';
+          btnToggle.className = 'btn-ghost btn-sm';
+        }
+        const singleEl = document.getElementById('camSingleView');
+        const multiEl = document.getElementById('camMultiView');
+        if (singleEl) singleEl.style.display = 'block';
+        if (multiEl) multiEl.style.display = 'none';
+      }
       camManualStop = true;
       clearSessionStorage();
       stopSessionWatcher();
@@ -1000,7 +1057,7 @@
           airEl.className = 'metric-val air-good';
           if (pct > 60) { label = 'Ô nhiễm'; airEl.className = 'metric-val air-bad'; }
           else if (pct > 35) { label = 'Trung bình'; airEl.className = 'metric-val air-mid'; }
-          airEl.textContent = `${pct}% (${label})`;
+          airEl.textContent = `pct%({label})`;
         }
         if (data.mq135_raw !== undefined) {
           document.getElementById(prefix + '-raw').textContent = `ADC: ${data.mq135_raw} / 4095`;
@@ -1055,7 +1112,7 @@
     function renderTopics() {
       const box = document.getElementById('topicList');
       box.innerHTML = subscribedTopics.map((t) =>
-        `<span class="topic-tag">${t}<button onclick="removeTopic('${t}')">×</button></span>`
+        `<span class="topic-tag">t<buttononclick="removeTopic('{t}')">×</button></span>`
       ).join('');
     }
 
@@ -1086,7 +1143,7 @@
         let formatted = l.text;
         try { formatted = JSON.stringify(JSON.parse(l.text), null, 2); } catch (e) {}
         return `<div class="log-item">
-          <div class="log-meta"><span class="log-topic">${l.topic}</span><span>${l.time}</span></div>
+          <div class="log-meta"><span class="log-topic">l.topic</span><span>{l.time}</span></div>
           <div class="log-payload">${formatted}</div>
         </div>`;
       }).join('');
@@ -1102,7 +1159,7 @@
       const isOn = document.getElementById(meta.prefix + '-toggle')?.checked || false;
       document.getElementById('quick-node-label').textContent = meta.name;
       document.getElementById('quick-node-topic').innerHTML =
-        `Topic: <code>${controlTopics[currentQuickNode]}</code> | Trạng thái: <strong id="quick-node-state">${isOn ? 'ĐANG BẬT' : 'TẮT'}</strong>`;
+        `Topic: <code>controlTopics[currentQuickNode]</code>|Trạngthái:<strongid="quick-node-state">{isOn ? 'ĐANG BẬT' : 'TẮT'}</strong>`;
     }
 
     function selectQuickNode(nodeKey) {
@@ -1126,6 +1183,157 @@
     function setCamNote(msg) {
       camNote.textContent = `Trạng thái luồng (${currentCamName}): ${msg}`;
       pushSystemLog(`camera/${currentCamName}`, msg);
+    }
+    function getCamBaseWsUrl() {
+      const currentUrl = camWsInput.value.trim();
+      return currentUrl.split('?')[0] || 'ws://127.0.0.1:1984/api/ws';
+    }
+
+    function buildMultiCamGrid() {
+      const grid = document.getElementById('camMultiView');
+      if (!grid) return;
+      grid.innerHTML = ALL_CAMS.map((name) => `
+        <div class="cam-multi-item" id="cam-item-${name}">
+          <div class="cam-multi-header">
+            <strong>${name.toUpperCase()}</strong>
+            <span class="cam-multi-status" id="cam-status-${name}">Đang kết nối...</span>
+            <button type="button" class="btn-ghost btn-sm" onclick="focusCamFromGrid('${name}')">Phóng to</button>
+          </div>
+          <video id="cam-video-${name}" autoplay muted playsinline controls></video>
+        </div>
+      `).join('');
+    }
+
+    function cleanupSingleMultiStream(camName) {
+      const state = multiCamStates[camName];
+      if (!state) return;
+      if (state.reconnectTimer) {
+        clearTimeout(state.reconnectTimer);
+        state.reconnectTimer = null;
+      }
+      if (state.ws) {
+        state.ws.onopen = state.ws.onmessage = state.ws.onerror = state.ws.onclose = null;
+        try { state.ws.close(); } catch (_) {}
+        state.ws = null;
+      }
+      state.queue = [];
+      state.sb = null;
+      state.ms = null;
+      const vid = document.getElementById('cam-video-' + camName);
+      if (vid) vid.removeAttribute('src');
+    }
+
+    function stopAllMultiStreams() {
+      ALL_CAMS.forEach((name) => cleanupSingleMultiStream(name));
+    }
+
+    function startSingleMultiStream(camName) {
+      if (!isAuthenticated || !isMultiCamMode) return;
+      cleanupSingleMultiStream(camName);
+      const statusEl = document.getElementById('cam-status-' + camName);
+      const videoEl = document.getElementById('cam-video-' + camName);
+      if (!videoEl || !window.MediaSource) {
+        if (statusEl) statusEl.textContent = 'Không hỗ trợ MediaSource';
+        return;
+      }
+      if (statusEl) statusEl.textContent = 'Đang kết nối...';
+      const state = {
+        ws: null,
+        ms: new MediaSource(),
+        sb: null,
+        queue: [],
+        reconnectTimer: null
+      };
+      multiCamStates[camName] = state;
+      videoEl.src = URL.createObjectURL(state.ms);
+      function drain() {
+        if (!state.sb || state.sb.updating || state.queue.length === 0) return;
+        const chunk = state.queue.shift();
+        try { state.sb.appendBuffer(chunk); } catch (e) {
+          if (statusEl) statusEl.textContent = 'Lỗi MSE';
+        }
+      }
+      state.ms.addEventListener('sourceopen', () => {
+        if (!isAuthenticated || !isMultiCamMode) return;
+        const wsUrl = `${getCamBaseWsUrl()}?src=${encodeURIComponent(camName)}`;
+        state.ws = new WebSocket(wsUrl);
+        state.ws.binaryType = 'arraybuffer';
+        state.ws.onopen = () => {
+          if (statusEl) statusEl.textContent = 'Đàm phán luồng...';
+          state.ws.send(JSON.stringify({
+            type: 'mse',
+            value: 'video/mp4; codecs="avc1.640029"'
+          }));
+        };
+        state.ws.onmessage = (ev) => {
+          if (typeof ev.data === 'string') {
+            let parsed = null;
+            try { parsed = JSON.parse(ev.data); } catch (_) {}
+            if (parsed && parsed.type === 'mse' && parsed.value) {
+              try {
+                state.sb = state.ms.addSourceBuffer(parsed.value);
+                state.sb.mode = 'segments';
+                state.sb.addEventListener('updateend', drain);
+                if (statusEl) statusEl.textContent = 'Trực tiếp';
+                drain();
+              } catch (e) {
+                if (statusEl) statusEl.textContent = 'Lỗi SB';
+              }
+            }
+            return;
+          }
+          if (ev.data instanceof ArrayBuffer) {
+            state.queue.push(ev.data);
+            drain();
+          }
+        };
+        state.ws.onerror = () => {
+          if (statusEl) statusEl.textContent = 'Lỗi kết nối';
+        };
+        state.ws.onclose = () => {
+          if (!isAuthenticated || !isMultiCamMode) return;
+          if (statusEl) statusEl.textContent = 'Thử lại...';
+          state.reconnectTimer = setTimeout(() => {
+            state.reconnectTimer = null;
+            if (isAuthenticated && isMultiCamMode) {
+              startSingleMultiStream(camName);
+            }
+          }, CAM_RECONNECT_DELAY_MS);
+        };
+      }, { once: true });
+    }
+
+    function startAllMultiStreams() {
+      ALL_CAMS.forEach((name) => startSingleMultiStream(name));
+    }
+
+    function toggleMultiCamView() {
+      if (!isAuthenticated) return alert('Vui lòng đăng nhập trước!');
+      isMultiCamMode = !isMultiCamMode;
+      const btn = document.getElementById('btnMultiCamToggle');
+      const singleView = document.getElementById('camSingleView');
+      const multiView = document.getElementById('camMultiView');
+      if (isMultiCamMode) {
+        if (btn) { btn.textContent = 'Xem 1 cam'; btn.className = 'btn-primary btn-sm'; }
+        camManualStop = true;
+        cleanupCam(true);
+        if (singleView) singleView.style.display = 'none';
+        if (multiView) multiView.style.display = 'grid';
+        buildMultiCamGrid();
+        startAllMultiStreams();
+      } else {
+        if (btn) { btn.textContent = 'Xem nhiều cam (Lưới)'; btn.className = 'btn-ghost btn-sm'; }
+        stopAllMultiStreams();
+        if (multiView) multiView.style.display = 'none';
+        if (singleView) singleView.style.display = 'block';
+        camManualStop = false;
+        startCamStream(true);
+      }
+    }
+
+    function focusCamFromGrid(camName) {
+      if (isMultiCamMode) toggleMultiCamView();
+      switchCamStream(camName);
     }
 
     function clearCamReconnectTimer() {
@@ -1165,11 +1373,12 @@
 
     function switchCamStream(camName) {
       if (!isAuthenticated) return alert('Vui lòng đăng nhập trước!');
+      if (isMultiCamMode) toggleMultiCamView();
       updateCamTabsUI(camName);
 
       const currentUrl = camWsInput.value.trim();
       const baseUrl = currentUrl.split('?')[0] || 'ws://127.0.0.1:1984/api/ws';
-      const nextUrl = `${baseUrl}?src=${encodeURIComponent(camName)}`;
+      const nextUrl = `baseUrl?src={encodeURIComponent(camName)}`;
 
       camWsInput.value = nextUrl;
       localStorage.setItem(CAM_WS_STORAGE_KEY, nextUrl);
@@ -1178,10 +1387,11 @@
 
     function setCamBasePreset(baseWsUrl) {
       if (!isAuthenticated) return alert('Vui lòng đăng nhập trước!');
-      const nextUrl = `${baseWsUrl}?src=${encodeURIComponent(currentCamName)}`;
+      const nextUrl = `baseWsUrl?src={encodeURIComponent(currentCamName)}`;
       camWsInput.value = nextUrl;
       localStorage.setItem(CAM_WS_STORAGE_KEY, nextUrl);
       startCamStream(true);
+      if (isMultiCamMode) startAllMultiStreams();
     }
 
     function drainCamQueue() {
