@@ -230,6 +230,7 @@
       width: 100%; max-height: 480px; object-fit: contain; display: block; background: #000;
     }
     .cam-note { font-size: 0.78rem; color: var(--muted); margin-top: 8px; }
+
     .cam-multi-grid {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
@@ -325,7 +326,7 @@
       </div>
     </div>
 
-    <!-- CAMERA IP (go2rtc cam1, cam2, cam3) -->
+    <!-- CAMERA IP (go2rtc cam1..cam5) -->
     <section class="card" style="margin-bottom: 18px;">
       <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:10px;">
         <h2 style="margin-bottom:0;">Camera IP (go2rtc - <span id="activeCamLabel">cam1</span>)</h2>
@@ -336,17 +337,17 @@
           <button type="button" id="cam-tab-cam4" class="btn-ghost btn-sm" onclick="switchCamStream('cam4')">Cam 4</button>
           <button type="button" id="cam-tab-cam5" class="btn-ghost btn-sm" onclick="switchCamStream('cam5')">Cam 5</button>
           <button type="button" id="btnMultiCamToggle" class="btn-ghost btn-sm" onclick="toggleMultiCamView()">Xem nhiều cam (Lưới)</button>
-          <button type="button" class="btn-ghost btn-sm" onclick="setCamBasePreset('wss://lighting-operated-their-wider.trycloudflare.com/api/ws')">Tunnel WSS</button>
+          <button type="button" class="btn-ghost btn-sm" onclick="setCamBasePreset('wss://observe-wilson-wyoming-price.trycloudflare.com/api/ws')">Tunnel WSS</button>
           <button type="button" class="btn-ghost btn-sm" onclick="setCamBasePreset('ws://127.0.0.1:1984/api/ws')">Local</button>
           <button type="button" class="btn-primary btn-sm" onclick="startCamStream(true)">Kết nối lại</button>
         </div>
       </div>
-      <input type="text" id="camWsUrl" value="wss://lighting-operated-their-wider.trycloudflare.com/api/ws?src=cam1" style="margin-bottom:0;" />
+      <input type="text" id="camWsUrl" value="wss://observe-wilson-wyoming-price.trycloudflare.com/api/ws?src=cam1" style="margin-bottom:0;" />
       <div id="camSingleView">
-      <div class="cam-wrap">
-        <video id="camVideo" autoplay muted playsinline controls></video>
-      </div>
-      <div class="cam-note" id="camStatusNote">Trạng thái luồng: Chờ đăng nhập...</div>
+        <div class="cam-wrap">
+          <video id="camVideo" autoplay muted playsinline controls></video>
+        </div>
+        <div class="cam-note" id="camStatusNote">Trạng thái luồng: Chờ đăng nhập...</div>
       </div>
       <div id="camMultiView" class="cam-multi-grid" style="display: none;"></div>
     </section>
@@ -755,7 +756,7 @@
         const mins = Math.floor(remainMs / 60000);
         const secs = Math.floor((remainMs % 60000) / 1000);
         if (timerEl) {
-          timerEl.textContent = `Phiên: String(mins).padStart(2,'0'):{String(secs).padStart(2, '0')}`;
+          timerEl.textContent = 'Phiên: ' + String(mins).padStart(2, '0') + ':' + String(secs).padStart(2, '0');
         }
       }, 1000);
     }
@@ -785,7 +786,11 @@
       if (!client || !client.connected) {
         connectMqtt();
       }
-      startCamStream(true);
+      if (isMultiCamMode) {
+        startAllMultiStreams();
+      } else {
+        startCamStream(true);
+      }
     }
 
     async function handleLogin(ev) {
@@ -796,7 +801,7 @@
 
       if (now < lockUntil) {
         const sec = Math.ceil((lockUntil - now) / 1000);
-        errEl.textContent = `Sai quá nhiều lần. Thử lại sau ${sec}s.`;
+        errEl.textContent = 'Sai quá nhiều lần. Thử lại sau ' + sec + 's.';
         return;
       }
 
@@ -822,9 +827,9 @@
           failedAttempts += 1;
           if (failedAttempts >= MAX_FAILS) {
             lockUntil = Date.now() + LOCK_MS;
-            errEl.textContent = `Sai ${MAX_FAILS} lần. Khóa đăng nhập 30 giây.`;
+            errEl.textContent = 'Sai ' + MAX_FAILS + ' lần. Khóa đăng nhập 30 giây.';
           } else {
-            errEl.textContent = `Sai tài khoản hoặc mật khẩu (failedAttempts/{MAX_FAILS}).`;
+            errEl.textContent = 'Sai tài khoản hoặc mật khẩu (' + failedAttempts + '/' + MAX_FAILS + ').';
           }
         }
       } finally {
@@ -905,13 +910,13 @@
       currentCamName = camName;
       const labelEl = document.getElementById('activeCamLabel');
       if (labelEl) labelEl.textContent = camName;
-    
+
       ['cam1', 'cam2', 'cam3', 'cam4', 'cam5'].forEach((name) => {
         const btn = document.getElementById('cam-tab-' + name);
         if (btn) btn.className = (name === camName) ? 'btn-primary btn-sm' : 'btn-ghost btn-sm';
       });
     }
-    
+
     function syncCamTabFromUrl(url) {
       const match = url.match(/[?&]src=([^&]+)/);
       if (match) {
@@ -955,8 +960,6 @@
       document.getElementById('clientId').value = newId;
       localStorage.setItem(MQTT_CLIENT_ID_STORAGE_KEY, newId);
     }
-
-    renderTopics();
 
     setInterval(() => {
       const now = Date.now();
@@ -1017,7 +1020,7 @@
       client.on('connect', () => {
         setConnUI(true);
         subscribedTopics.forEach((t) => client.subscribe(t));
-        pushSystemLog('system/mqtt', `Đã kết nối ${url} (Client ID: ${clientId})`);
+        pushSystemLog('system/mqtt', 'Đã kết nối ' + url + ' (Client ID: ' + clientId + ')');
       });
 
       client.on('message', (topic, payload) => {
@@ -1051,7 +1054,7 @@
       } else if (topic.startsWith('esp32dev/')) {
         prefix = 'dev'; nodeKey = 'esp32dev';
         const base = topic.split('/').slice(0, -2).join('/') || 'esp32dev';
-        controlTopics.esp32dev = `${base}/control`;
+        controlTopics.esp32dev = base + '/control';
       } else {
         return;
       }
@@ -1071,15 +1074,15 @@
           airEl.className = 'metric-val air-good';
           if (pct > 60) { label = 'Ô nhiễm'; airEl.className = 'metric-val air-bad'; }
           else if (pct > 35) { label = 'Trung bình'; airEl.className = 'metric-val air-mid'; }
-          airEl.textContent = `pct%({label})`;
+          airEl.textContent = pct + '% (' + label + ')';
         }
         if (data.mq135_raw !== undefined) {
-          document.getElementById(prefix + '-raw').textContent = `ADC: ${data.mq135_raw} / 4095`;
+          document.getElementById(prefix + '-raw').textContent = 'ADC: ' + data.mq135_raw + ' / 4095';
         }
         document.getElementById(prefix + '-time').textContent = 'Cập nhật: ' + new Date().toLocaleTimeString('vi-VN');
         const rssi = data.wifi_rssi !== undefined ? data.wifi_rssi : '--';
         const up = data.uptime_s !== undefined ? data.uptime_s : '--';
-        document.getElementById(prefix + '-meta').textContent = `WiFi: ${rssi} dBm | Uptime: ${up}s`;
+        document.getElementById(prefix + '-meta').textContent = 'WiFi: ' + rssi + ' dBm | Uptime: ' + up + 's';
       }
 
       if (topic.endsWith('/status') && data.led !== undefined) {
@@ -1088,9 +1091,12 @@
     }
 
     function updateLedUI(prefix, isOn) {
-      document.getElementById(prefix + '-toggle').checked = isOn;
-      document.getElementById(prefix + '-led-text').textContent = isOn ? 'ĐANG BẬT' : 'TẮT';
-      document.getElementById(prefix + '-bulb').classList.toggle('on', isOn);
+      const toggleEl = document.getElementById(prefix + '-toggle');
+      const textEl = document.getElementById(prefix + '-led-text');
+      const bulbEl = document.getElementById(prefix + '-bulb');
+      if (toggleEl) toggleEl.checked = isOn;
+      if (textEl) textEl.textContent = isOn ? 'ĐANG BẬT' : 'TẮT';
+      if (bulbEl) bulbEl.classList.toggle('on', isOn);
     }
 
     function toggleLed(nodeKey, checked) {
@@ -1123,12 +1129,20 @@
       renderTopics();
     }
 
+    function escapeHtmlAttr(str) {
+      return String(str).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/'/g, '&#39;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+
     function renderTopics() {
       const box = document.getElementById('topicList');
-      box.innerHTML = subscribedTopics.map((t) =>
-        `<span class="topic-tag">t<buttononclick="removeTopic('{t}')">×</button></span>`
-      ).join('');
+      box.innerHTML = subscribedTopics.map((t) => {
+        const safeText = escapeHtmlAttr(t);
+        const safeJsArg = String(t).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+        return '<span class="topic-tag">' + safeText + '<button type="button" onclick="removeTopic(\'' + safeJsArg + '\')">×</button></span>';
+      }).join('');
     }
+
+    renderTopics();
 
     function publishCustom() {
       if (!isAuthenticated) return alert('Vui lòng đăng nhập trước!');
@@ -1156,10 +1170,10 @@
       document.getElementById('logBox').innerHTML = filtered.map((l) => {
         let formatted = l.text;
         try { formatted = JSON.stringify(JSON.parse(l.text), null, 2); } catch (e) {}
-        return `<div class="log-item">
-          <div class="log-meta"><span class="log-topic">l.topic</span><span>{l.time}</span></div>
-          <div class="log-payload">${formatted}</div>
-        </div>`;
+        return '<div class="log-item">' +
+          '<div class="log-meta"><span class="log-topic">' + escapeHtmlAttr(l.topic) + '</span><span>' + escapeHtmlAttr(l.time) + '</span></div>' +
+          '<div class="log-payload">' + escapeHtmlAttr(formatted) + '</div>' +
+        '</div>';
       }).join('');
     }
 
@@ -1171,9 +1185,14 @@
       });
 
       const isOn = document.getElementById(meta.prefix + '-toggle')?.checked || false;
-      document.getElementById('quick-node-label').textContent = meta.name;
-      document.getElementById('quick-node-topic').innerHTML =
-        `Topic: <code>controlTopics[currentQuickNode]</code>|Trạngthái:<strongid="quick-node-state">{isOn ? 'ĐANG BẬT' : 'TẮT'}</strong>`;
+      const labelEl = document.getElementById('quick-node-label');
+      const topicEl = document.getElementById('quick-node-topic');
+      if (labelEl) labelEl.textContent = meta.name;
+      if (topicEl) {
+        topicEl.innerHTML =
+          'Topic: <code>' + escapeHtmlAttr(controlTopics[currentQuickNode]) + '</code> | Trạng thái: <strong id="quick-node-state">' +
+          (isOn ? 'ĐANG BẬT' : 'TẮT') + '</strong>';
+      }
     }
 
     function selectQuickNode(nodeKey) {
@@ -1193,11 +1212,12 @@
 
     syncQuickNodeBar();
 
-    // --- CAMERA go2rtc MSE + CHUYỂN NHANH 3 CAM + TỰ KẾT NỐI LẠI ---
+    // --- CAMERA go2rtc MSE + LƯỚI NHIỀU CAM + TỰ KẾT NỐI LẠI ---
     function setCamNote(msg) {
-      camNote.textContent = `Trạng thái luồng (${currentCamName}): ${msg}`;
-      pushSystemLog(`camera/${currentCamName}`, msg);
+      camNote.textContent = 'Trạng thái luồng (' + currentCamName + '): ' + msg;
+      pushSystemLog('camera/' + currentCamName, msg);
     }
+
     function getCamBaseWsUrl() {
       const currentUrl = camWsInput.value.trim();
       return currentUrl.split('?')[0] || 'ws://127.0.0.1:1984/api/ws';
@@ -1206,16 +1226,16 @@
     function buildMultiCamGrid() {
       const grid = document.getElementById('camMultiView');
       if (!grid) return;
-      grid.innerHTML = ALL_CAMS.map((name) => `
-        <div class="cam-multi-item" id="cam-item-${name}">
-          <div class="cam-multi-header">
-            <strong>${name.toUpperCase()}</strong>
-            <span class="cam-multi-status" id="cam-status-${name}">Đang kết nối...</span>
-            <button type="button" class="btn-ghost btn-sm" onclick="focusCamFromGrid('${name}')">Phóng to</button>
-          </div>
-          <video id="cam-video-${name}" autoplay muted playsinline controls></video>
-        </div>
-      `).join('');
+      grid.innerHTML = ALL_CAMS.map((name) =>
+        '<div class="cam-multi-item" id="cam-item-' + name + '">' +
+          '<div class="cam-multi-header">' +
+            '<strong>' + name.toUpperCase() + '</strong>' +
+            '<span class="cam-multi-status" id="cam-status-' + name + '">Đang kết nối...</span>' +
+            '<button type="button" class="btn-ghost btn-sm" onclick="focusCamFromGrid(\'' + name + '\')">Phóng to</button>' +
+          '</div>' +
+          '<video id="cam-video-' + name + '" autoplay muted playsinline controls></video>' +
+        '</div>'
+      ).join('');
     }
 
     function cleanupSingleMultiStream(camName) {
@@ -1260,6 +1280,7 @@
       };
       multiCamStates[camName] = state;
       videoEl.src = URL.createObjectURL(state.ms);
+
       function drain() {
         if (!state.sb || state.sb.updating || state.queue.length === 0) return;
         const chunk = state.queue.shift();
@@ -1267,6 +1288,7 @@
           if (statusEl) statusEl.textContent = 'Lỗi MSE';
         }
       }
+
       state.ms.addEventListener('sourceopen', () => {
         if (!isAuthenticated || !isMultiCamMode) return;
         const wsUrl = getCamBaseWsUrl() + '?src=' + encodeURIComponent(camName);
@@ -1328,7 +1350,6 @@
       });
     }
 
-
     function toggleMultiCamView() {
       if (!isAuthenticated) return alert('Vui lòng đăng nhập trước!');
       isMultiCamMode = !isMultiCamMode;
@@ -1384,7 +1405,7 @@
       if (!isAuthenticated || camManualStop) return;
 
       const delaySec = Math.round(CAM_RECONNECT_DELAY_MS / 1000);
-      setCamNote(`Mất kết nối camera. Tự động thử lại sau ${delaySec}s...`);
+      setCamNote('Mất kết nối camera. Tự động thử lại sau ' + delaySec + 's...');
 
       camReconnectTimer = setTimeout(() => {
         camReconnectTimer = null;
@@ -1412,8 +1433,11 @@
       const nextUrl = baseWsUrl + '?src=' + encodeURIComponent(currentCamName);
       camWsInput.value = nextUrl;
       localStorage.setItem(CAM_WS_STORAGE_KEY, nextUrl);
-      startCamStream(true);
-      if (isMultiCamMode) startAllMultiStreams();
+      if (isMultiCamMode) {
+        startAllMultiStreams();
+      } else {
+        startCamStream(true);
+      }
     }
 
     function drainCamQueue() {
@@ -1523,6 +1547,3 @@
   </script>
 </body>
 </html>
-
-
-
