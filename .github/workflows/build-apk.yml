@@ -1,4 +1,5 @@
 ﻿name: Build IoT Gateway APK
+run: ./gradlew assembleDebug --info --stacktrace
 
 on:
   push:
